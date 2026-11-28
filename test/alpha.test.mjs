@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import test from "node:test";
+
+import { alphaService } from "../server/alpha.mjs";
+import { dayMs, grant, openArchive } from "../server/archive-db.mjs";
+
+const origin = "https://sky.example";
+const region = "United States · Iowa";
+const original = Buffer.from("synthetic original with private metadata");
+const derivative = Buffer.from("synthetic public derivative");
+
+function publication(changes = {}) {
+  return {
+    day: "2026-04-10", timeBlock: "18–24", region, constellation: "Orion",
+    description: "Synthetic distant light", characteristics: "Steady amber",
+    ...changes,
+  };
+}
+
+function harness(t) {
+  const directory = mkdtempSync(join(tmpdir(), "flyingobjects-test-"));
+  const db = openArchive(directory);
+  let now = Date.parse("2026-04-12T00:00:00Z");
+  const service = alphaService({
+    directory, origin, clock: () => now,
+    processor: async bytes => {
+      assert.deepEqual(bytes, original);
+      return derivative;
+    },
+  });
+  t.after(() => {
+    service.close();
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  async function request(route, { cookie = "", body, headers = {}, status = 200 } = {}) {
+    const writing = body !== undefined;
+    const req = Readable.from(writing ? [Buffer.from(JSON.stringify(body))] : []);
+    Object.assign(req, {
+      method: writing ? "POST" : "GET", url: "/api/alpha/" + route,
+      headers: { cookie, origin, "x-flying-objects": "1", "content-type": "application/json", ...headers },
+    });
+    const out = new Map();
+    let payload;
+    const res = {
+      statusCode: 200,
+      setHeader: (key, value) => out.set(key.toLowerCase(), value),
+      end: data => { payload = data; },
+    };
+    await service.handle(req, res);
+    assert.equal(res.statusCode, status, route + " " + String(payload));
+    assert.match(out.get("cache-control"), /no-store/);
+    return { headers: out, payload: Buffer.isBuffer(payload) ? payload : JSON.parse(payload) };
+  }
+
+  async function signIn(role) {
+    const code = grant(db, role, now);
+    const { headers, payload } = await request("session", { body: { code } });
+    assert.equal(payload.role, role);
+    const cookie = headers.get("set-cookie").split(";")[0];
+    return { code, cookie, setCookie: headers.get("set-cookie") };
+  }
+
+  function submit(cookie, changes = {}, overrides = {}) {
+    return request("submissions", {
+      cookie, body: { consent: true, publication: publication(changes), photo: original.toString("base64") },
+      status: 201, ...overrides,
+    });
+  }
+  return { db, request, signIn, submit, advance: ms => { now += ms; } };
+}
+
+test("invitations, session expiration, logout and same-origin controls", async t => {
+  const { request, signIn, advance } = harness(t);
+  const { cookie, setCookie, code } = await signIn("observer");
+  for (const flag of ["__Host-fo_session=", "Secure", "HttpOnly", "SameSite=Strict", "Path=/"])
+    assert.ok(setCookie.includes(flag));
+  await request("session", { body: { code }, status: 403 });
+  await request("mine", { status: 401 });
+  await request("moderation", { cookie, status: 403 });
+  for (const headers of [{ origin: "https://unrelated.example" }, { "x-flying-objects": "" }])
+    await request("session", { cookie, headers, body: { logout: true }, status: 403 });
+  assert.equal((await request("session", { cookie, body: {} })).payload.role, "observer");
+  await request("session", { cookie, body: { logout: true } });
+  await request("mine", { cookie, status: 401 });
+  const admin = await signIn("admin");
+  advance(7 * dayMs);
+  await request("moderation", { cookie: admin.cookie, status: 401 });
+});
+
+test("publication needs consent, approval and elapsed time; duplicate submission reuses a case", async t => {
+  const { db, request, signIn, submit, advance } = harness(t);
+  const owner = (await signIn("observer")).cookie;
+  const other = (await signIn("observer")).cookie;
+  const admin = (await signIn("admin")).cookie;
+  const raw = { publication: publication({ day: "2026-04-11" }), photo: original.toString("base64") };
+  await submit(owner, {}, { body: raw, status: 400 });
+  const body = { ...raw, consent: true, latitude: 12.3456789, rawSensorDetails: "private-fixture" };
+  const headers = { "idempotency-key": "fixture-unique-nonce" };
+  const first = (await submit(owner, {}, { body, headers })).payload;
+  assert.equal(first.status, "pending");
+  const route = "cases/" + first.id;
+  assert.deepEqual((await submit(owner, {}, { body, headers, status: 200 })).payload, first);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM cases").get().n, 1);
+  assert.equal((await request("mine", { cookie: owner })).payload[0].id, first.id);
+  assert.deepEqual((await request("mine", { cookie: other })).payload, []);
+  for (const cookie of ["", other]) {
+    await request(route, { cookie, status: 404 });
+    await request(route + "/image", { cookie, status: 404 });
+  }
+  assert.equal((await request("cases")).payload.total, 0);
+  assert.equal((await request("research")).payload.total, 0);
+  assert.equal((await request("moderation", { cookie: admin })).payload.cases[0].id, first.id);
+  const approve = { action: "approve" };
+  await request(route + "/moderate", { cookie: owner, body: approve, status: 403 });
+  advance(dayMs - 1);
+  await request(route + "/moderate", { cookie: admin, body: approve, status: 409 });
+  advance(1);
+  await request(route + "/moderate", { cookie: admin, body: approve });
+  const details = (await request(route)).payload;
+  assert.equal(details.region, region);
+  assert.equal(details.visibility, "published");
+  assert.equal(details.history.length, 1);
+  for (const key of ["owner", "photo", "created", "latitude", "rawSensorDetails"])
+    assert.equal(Object.hasOwn(details, key), false);
+  assert.equal(JSON.stringify(details).includes("private-fixture"), false);
+  const image = await request(route + "/image");
+  assert.deepEqual(image.payload, derivative);
+  assert.equal(image.headers.get("content-type"), "image/jpeg");
+  assert.equal((await request("research")).payload.total, 1);
+});
+
+test("accepted historical links, approved explanations and published cases alone contribute to research", async t => {
+  const { request, signIn, submit } = harness(t);
+  const admin = (await signIn("admin")).cookie;
+  const owner = (await signIn("observer")).cookie;
+  const witness = (await signIn("observer")).cookie;
+  async function publish(cookie, changes) {
+    const id = (await submit(cookie, changes)).payload.id;
+    await request("cases/" + id + "/moderate", { cookie: admin, body: { action: "approve" } });
+    return id;
+  }
+  const a = await publish(owner, {});
+  const b = await publish(witness, {});
+  await publish(owner, { description: "Second description from the same observer" });
+  const route = "cases/" + a;
+  const peers = async cookie => (await request(route, { cookie })).payload.related;
+  const adminPeers = await peers(admin);
+  assert.deepEqual(adminPeers.map(p => p.id), [b]);
+  assert.equal(adminPeers[0].state, "proposed");
+  assert.ok(adminPeers[0].reasons.some(r => /constellation/i.test(r)));
+  assert.deepEqual(await peers(), []);
+  const link = route + "/associate";
+  await request(link, { cookie: witness, body: { other: b, state: "accepted" }, status: 403 });
+  await request(link, { cookie: admin, body: { other: b, state: "rejected" } });
+  assert.equal((await peers(admin))[0].state, "rejected");
+  assert.deepEqual(await peers(), []);
+  await request(link, { cookie: admin, body: { other: b, state: "accepted" } });
+  assert.equal((await peers())[0].state, "accepted");
+  assert.ok((await request("cases/" + b)).payload.related.some(p => p.id === a));
+  const explanation = { kind: "explanation", category: "Meteor", note: "Synthetic explanation" };
+  const report = { kind: "report", note: "Private moderation note" };
+  await request(route + "/feedback", { body: explanation, status: 401 });
+  for (const body of [explanation, report])
+    await request(route + "/feedback", { cookie: witness, body, status: 201 });
+  assert.deepEqual((await request(route)).payload.explanations, []);
+  const queue = (await request("moderation", { cookie: admin })).payload.feedback;
+  assert.equal(queue.length, 2);
+  for (const row of queue)
+    await request("feedback/" + row.id, { cookie: admin, body: { decision: "approved" } });
+  const caseFile = (await request(route)).payload;
+  assert.deepEqual(caseFile.explanations, [{ category: "Meteor", note: "Synthetic explanation" }]);
+  assert.equal(JSON.stringify(caseFile).includes(report.note), false);
+  await request(route + "/moderate", { cookie: admin,
+    body: { action: "assess", classification: "Identified", quality: "High", assessment: "Reviewed synthetic evidence" } });
+  const dashboard = (await request("research")).payload;
+  assert.equal(dashboard.total, 3);
+  assert.equal(dashboard.associations.length, 1);
+  assert.deepEqual(dashboard.explanations, [{ label: "Meteor", n: 1 }]);
+  assert.equal(dashboard.resolved[0].id, a);
+  await request(route + "/withdraw", { cookie: witness, body: {}, status: 403 });
+  await request(route + "/withdraw", { cookie: owner, body: {} });
+  await request(route, { status: 404 });
+  await request(route + "/image", { cookie: owner, status: 404 });
+  assert.equal((await request("research")).payload.total, 2);
+  assert.deepEqual((await request("cases/" + b)).payload.related, []);
+  assert.deepEqual((await request("research")).payload.associations, []);
+  assert.deepEqual((await request("research")).payload.explanations, []);
+});
+
+test("paginated public search combines filters across pages", async t => {
+  const { request, signIn, submit } = harness(t);
+  const admin = (await signIn("admin")).cookie;
+  for (let group = 0; group < 3; group++) {
+    const owner = (await signIn("observer")).cookie;
+    for (let i = 0; i < 8; i++) {
+      const id = (await submit(owner, { description: "Pagination fixture " + group + "-" + i })).payload.id;
+      await request("cases/" + id + "/moderate", { cookie: admin,
+        body: { action: "approve", quality: i === 0 ? "Low" : "Moderate" } });
+    }
+  }
+  const query = new URLSearchParams({
+    day: "2026-04-10", region, constellation: "Orion", quality: "Moderate",
+    classification: "Awaiting investigation", q: "PAGINATION fixture",
+  });
+  const pages = await Promise.all([1, 2].map(async page => (await request("cases?" + query + "&page=" + page)).payload));
+  assert.deepEqual(pages.map(p => [p.page, p.total, p.rows.length]), [[1, 21, 20], [2, 21, 1]]);
+  assert.equal(new Set(pages.flatMap(page => page.rows.map(row => row.id))).size, 21);
+  assert.equal((await request("research?" + query)).payload.total, 21);
+  query.set("day", "2026-04-09");
+  assert.equal((await request("cases?" + query)).payload.total, 0);
+});
