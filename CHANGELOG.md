@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Made simulated flights opt-in. Opening the sky or enabling phone sensors now starts in compass mode.
+
 - App-only releases skip Nginx configuration validation and reload when the enabled virtual host matches. Public HTTPS build and health checks still run.
 
 - Added FlyItalyADSB regional traffic summaries, a six-region verification command, private quota accounting and an operator diagnostic report. Individual sky tracks continue to use the simulator.

@@ -26,6 +26,7 @@ let heading = 0,
   roll = 0,
   correction = 0,
   stop: (() => void) | undefined;
+let demoEnabled = false;
 let tracks: Track[] = [],
   timestamp = 0,
   refresh = 10000,
@@ -93,11 +94,11 @@ function updateData() {
       markers.set(row.id, b);
     }
   const age = (Date.now() - timestamp) / 1000;
-  el("feed").textContent = timestamp
+  el("feed").textContent = !demoEnabled ? "Compass" : timestamp
     ? failed || age > (refresh / 1000) * 2
       ? "Simulated · stale"
       : "● Simulated"
-    : "Feed unavailable";
+    : failed ? "Demo unavailable" : "Loading demo…";
   if (panel.open && panelType === "details") details(selection);
   if (panel.open && panelType === "list") list(false);
 }
@@ -199,7 +200,8 @@ function frame(now: number) {
 async function poll() {
   window.clearTimeout(timer);
   controller?.abort();
-  if (document.hidden) return;
+  controller = undefined;
+  if (!demoEnabled || document.hidden) return;
   const request = new AbortController();
   controller = request;
   const timeout = window.setTimeout(() => request.abort(), 7000);
@@ -213,6 +215,7 @@ async function poll() {
       !Array.isArray(data.tracks)
     )
       throw Error();
+    if (controller !== request) return;
     tracks = data.tracks;
     timestamp = data.time;
     refresh = Math.max(2000, Math.min(300000, Number(data.refreshMs) || 10000));
@@ -393,8 +396,18 @@ function options() {
     button.onclick = run;
     content.append(button);
   }
-  action("Nearby aircraft", () => list());
+  if (demoEnabled) action("Simulated aircraft", () => list());
   action("Regional traffic", () => { show("Regional traffic", "regional"); regionalView(content, panel); });
+  action(demoEnabled ? "End simulated demo" : "Start simulated demo", () => {
+    demoEnabled = !demoEnabled;
+    tracks = [];
+    timestamp = 0;
+    failed = false;
+    selection = "";
+    void poll();
+    updateData();
+    panel.close();
+  });
   action("Observer settings", settings);
   if (stop) action("Use manual view", () => { manual(); panel.close(); });
 }
@@ -437,5 +450,4 @@ document.addEventListener("visibilitychange", () => {
   void poll();
   if (!document.hidden) frameId = requestAnimationFrame(frame);
 });
-void poll();
 frameId = requestAnimationFrame(frame);
