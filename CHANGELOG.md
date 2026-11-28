@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added one-time DNS certificate bootstrap for proxied domains with strict origin TLS and automatic webroot renewal after activation.
+
 - Fixed backend startup through the deployed current-release symlink. Added a process-level readiness regression test.
 
 ## 0.1.0 — 2026-11-27

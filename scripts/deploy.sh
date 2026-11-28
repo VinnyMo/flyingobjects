@@ -3,6 +3,13 @@
 set -Eeuo pipefail
 umask 022
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+bootstrap=http
+case "${1:-}" in
+  '') ;;
+  --dns-bootstrap) bootstrap=dns ;;
+  *) echo "Usage: $0 [--dns-bootstrap]" >&2; exit 2 ;;
+esac
+[[ $# -le 1 ]] || exit 2
 domain=flyingobjects.vincentmossman.com
 app=flyingobjects
 port=4763
@@ -90,6 +97,9 @@ rollback() {
     echo "Deployment failed. Restoring from $backup" >&2
     systemctl stop "$app.service" 2>/dev/null
     if [[ $was_enabled == 0 ]]; then systemctl disable "$app.service" 2>/dev/null; fi
+    if [[ -f $backup/renewal-before-reconfigure.conf ]]; then
+      cp -p "$backup/renewal-before-reconfigure.conf" "$renew"
+    fi
     restore current "$base/current"
     restore unit "$unit"
     restore conf "$conf"
@@ -191,17 +201,27 @@ activate() {
   if ! exists "$enabled"; then ln -s "$conf" "$enabled"; fi
   nginx -t && systemctl reload nginx || die 'Nginx activation failed.'
 }
-if [[ ! -s $cert/fullchain.pem || ! -f $conf ]]; then activate "$backup/http"; fi
-running_probe=$(mktemp "$challenge/.well-known/acme-challenge/probe.XXXXXXXX")
 probe=$(openssl rand -hex 24)
-echo "$probe" > "$running_probe"
-chmod 0644 "$running_probe"
-[[ $(fetch --location --proto-redir '=https' "http://$domain/.well-known/acme-challenge/${running_probe##*/}") == "$probe" ]] || die 'Public HTTP challenge did not reach this origin. Check DNS and edge redirects.'
-if [[ ! -s $cert/fullchain.pem ]]; then
-  touch "$base/.owns-lineage"
-  certbot certonly --non-interactive --agree-tos --webroot -w "$challenge" \
-    --cert-name "$domain" -d "$domain" --deploy-hook 'nginx -t && systemctl reload nginx'
-fi
+issue_certificate() {
+  local -a common=(--agree-tos --cert-name "$domain" -d "$domain")
+  local hook='nginx -t && systemctl reload nginx'
+  if [[ $bootstrap == dns ]]; then
+    echo "Certbot will ask for a temporary TXT record for _acme-challenge.$domain."
+    touch "$base/.owns-lineage"
+    certbot certonly --manual --preferred-challenges dns "${common[@]}"
+  else
+    activate "$backup/http"
+    running_probe=$(mktemp "$challenge/.well-known/acme-challenge/probe.XXXXXXXX")
+    echo "$probe" > "$running_probe"
+    chmod 0644 "$running_probe"
+    local path="/.well-known/acme-challenge/${running_probe##*/}"
+    [[ $(fetch --retry 3 --retry-all-errors --resolve "$domain:80:127.0.0.1" "http://$domain$path") == "$probe" ]] || die 'Origin HTTP challenge route failed.'
+    [[ $(fetch --location --proto-redir '=https' "http://$domain$path") == "$probe" ]] || die 'Public HTTP challenge failed. For a proxied hostname, rerun with --dns-bootstrap.'
+    touch "$base/.owns-lineage"
+    certbot certonly --non-interactive --webroot -w "$challenge" "${common[@]}" --deploy-hook "$hook"
+  fi
+}
+if [[ ! -s $cert/fullchain.pem ]]; then issue_certificate; fi
 openssl x509 -in "$cert/fullchain.pem" -noout -checkhost "$domain" -checkend 86400
 cat "$backup/http" > "$backup/https"
 cat >> "$backup/https" <<NGINX
@@ -248,5 +268,11 @@ verify_site --resolve "$domain:443:127.0.0.1"
 verify_site
 redirect=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$domain/")
 [[ $redirect == "https://$domain/" ]] || die 'Public redirect failed.'
+# An interrupted first deployment may already have a valid manually issued lineage.
+if grep -Eq '^[[:space:]]*authenticator[[:space:]]*=[[:space:]]*manual[[:space:]]*$' "$renew"; then
+  cp -p "$renew" "$backup/renewal-before-reconfigure.conf"
+  certbot reconfigure --non-interactive --cert-name "$domain" --webroot -w "$challenge" \
+    --preferred-challenges http-01 --deploy-hook 'nginx -t && systemctl reload nginx'
+fi
 certbot renew --dry-run --cert-name "$domain" --no-random-sleep-on-renew
 echo "Verified https://$domain/ and renewal. Backup: $backup"

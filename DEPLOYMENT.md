@@ -16,7 +16,17 @@ The script inspects the full active Nginx configuration, checks timer state and 
 
 On first installation the script enables the dedicated HTTP challenge route, fetches a random test value through public DNS, then requests a certificate with Certbot's webroot authenticator. Renewal uses that same challenge directory and a deploy hook validates and reloads Nginx. The script checks the origin TLS chain and hostname, public frontend bytes and backend health, HTTP redirection, and a certificate-specific renewal dry run. The dry run uses Let's Encrypt staging and needs outbound network access. The application uses the host's existing Nginx and TLS policies.
 
-If the public challenge probe fails, inspect DNS, Cloudflare HTTP redirect/cache rules, SSL mode and origin routing for this hostname. A proxy forcing HTTPS upstream before the origin has a usable certificate can prevent initial issuance. First let the script install and test its HTTP challenge location. An initial redirect may come from the default origin server and disappear once Nginx selects the dedicated hostname. If the probe still fails and the origin accepts direct HTTP, temporarily set only the flyingobjects DNS record to DNS-only in Cloudflare, wait for that answer to propagate, and rerun the script. Restore proxying after issuance and verify the public site again. Keep other hosts' proxy and TLS settings intact. An existing domain-specific certificate or config outside this project's managed paths requires owner review. The script exits before taking ownership of those files.
+### First issuance behind Cloudflare
+
+If the HTTP challenge redirects to HTTPS and Cloudflare returns 526, start the deployment in an interactive terminal with the one-time DNS option:
+
+```bash
+sudo bash /home/maestro/flyingobjects/scripts/deploy.sh --dns-bootstrap
+```
+
+Certbot pauses and displays a TXT name and value. In the Cloudflare DNS records for vincentmossman.com, add a TXT record named `_acme-challenge.flyingobjects` with exactly the displayed value. Check publication from another terminal with `dig +short TXT _acme-challenge.flyingobjects.vincentmossman.com @1.1.1.1`. Once the value is visible, continue the Certbot prompt. Remove just that TXT value after issuance. This procedure works with the hostname proxied and Full (strict) enabled.
+
+The script activates the issued certificate, verifies the origin and public site, then asks Certbot to test and save unattended HTTP webroot renewal. A separate renewal dry run verifies the saved configuration. On retry, an existing project-owned certificate is reused and an unfinished switch from manual issuance is resumed. A failed renewal check leaves deployment incomplete.
 
 ## Updates
 
