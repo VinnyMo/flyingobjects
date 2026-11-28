@@ -1,4 +1,5 @@
-import { regionalView } from "./regional";
+import { createObservationCapture, type CaptureSky } from "./capture";
+import { setupCommunity } from "./community";
 import "./style.css";
 import { enableSensors } from "./sensors";
 import { basis, project, rad, wrap } from "./sky";
@@ -26,14 +27,55 @@ let heading = 0,
   stop: (() => void) | undefined;
 let panelType = "",
   frameId = 0;
-let unit: "mi"|"km" = "mi";
-try { if(localStorage.getItem("distanceUnit")==="km") unit="km"; } catch { /* private browser */ }
+let unit: "mi" | "km" = "mi";
+try {
+  if (localStorage.getItem("distanceUnit") === "km") unit = "km";
+} catch {
+  /* private browser */
+}
 const layers = { ...defaultLayers };
 let overlayTime = 0,
   snapshot: ReturnType<typeof skySnapshot>;
 let w = 0,
   h = 0,
   pixelRatio = 0;
+let outside = false,
+  sensorTime = 0,
+  locationTime = 0;
+let deviceLocation: CaptureSky["location"] = null,
+  devicePose: CaptureSky["orientation"] = null;
+const capture = createObservationCapture({
+  canvas,
+  panel,
+  content,
+  showPanel: (title) => show(title, "capture"),
+  notify: (message) => {
+    el("notice").textContent = message;
+  },
+  onCameraChange: (active) => {
+    outside = active;
+    previousFrame = "";
+  },
+  skyAtCapture: () => ({
+    location: manualLocation
+      ? { ...observer, accuracyM: null, source: "manual" }
+      : Date.now() - locationTime <= 60000
+        ? deviceLocation
+        : null,
+    orientation: devicePose
+      ? Date.now() - sensorTime < 10000
+        ? devicePose
+        : null
+      : {
+          heading,
+          pitch,
+          roll,
+          source: "manual",
+          accuracyDeg: null,
+          reference: "Manual view bearing",
+        },
+  }),
+});
 const compass = (a: number) =>
   ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(wrap(a) / 45) % 8];
 function resize() {
@@ -74,7 +116,8 @@ function frame() {
   sky.addColorStop(0, "#468cb6");
   sky.addColorStop(1, "#ccedf0");
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
+  if (outside) ctx.clearRect(0, 0, w, h);
+  else ctx.fillRect(0, 0, w, h);
   const ground: number[][] = [],
     edge: number[][] = [];
   for (let i = 0; i < 4; i++) {
@@ -90,7 +133,7 @@ function frame() {
       edge.push(p);
     }
   }
-  if (ground.length) {
+  if (!outside && ground.length) {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, "#a7c496");
     grad.addColorStop(1, "#548775");
@@ -129,7 +172,7 @@ function show(title: string, type: string) {
 function settings() {
   show("Observer settings", "settings");
   content.innerHTML =
-    '<p>The sky uses the current time and these observer coordinates. Coordinates stay in this tab.</p><form><label>Latitude (degrees)<input name="lat" type="number" min="-90" max="90" step="any" required></label><label>Longitude (degrees)<input name="lon" type="number" min="-180" max="180" step="any" required></label><label>Ellipsoid altitude (m)<input name="alt" type="number" min="-500" max="10000" step="any" required></label><label>True heading correction (degrees)<input name="offset" type="number" min="-360" max="360" step="any" required></label><button class="primary">Apply settings</button></form>';
+    '<p>The sky uses the current time and these observer coordinates. Captured observations can retain these coordinates in your private browser archive.</p><form><label>Latitude (degrees)<input name="lat" type="number" min="-90" max="90" step="any" required></label><label>Longitude (degrees)<input name="lon" type="number" min="-180" max="180" step="any" required></label><label>Ellipsoid altitude (m)<input name="alt" type="number" min="-500" max="10000" step="any" required></label><label>True heading correction (degrees)<input name="offset" type="number" min="-360" max="360" step="any" required></label><button class="primary">Apply settings</button></form>';
   const form = content.querySelector("form")!;
   for (const [k, v] of Object.entries({ ...observer, offset: correction }))
     (form.elements.namedItem(k) as HTMLInputElement).value = String(v);
@@ -154,6 +197,7 @@ el("enable").hidden = !mobile.matches;
 function manual() {
   stop?.();
   stop = undefined;
+  devicePose = null;
   roll = 0;
   el("mode").textContent = "Manual view · Drag to explore";
   el("enable").hidden = !mobile.matches;
@@ -173,15 +217,26 @@ el("enable").onclick = () => {
   if (!mobile.matches || stop) return;
   el("enable").hidden = true;
   stop = enableSensors(
-    (a, b, c) => {
+    (a, b, c, accuracyDeg, reference) => {
       heading = wrap(a + correction);
       pitch = b;
       roll = c;
+      sensorTime = Date.now();
+      devicePose = {
+        heading,
+        pitch,
+        roll,
+        accuracyDeg,
+        reference,
+        source: "device",
+      };
       el("mode").textContent = "Sensor view";
     },
-    (lat, lon, alt) => {
+    (lat, lon, alt, accuracyM, timestamp) => {
       if (!manualLocation) {
         observer = { lat, lon, alt: alt ?? 0 };
+        deviceLocation = { lat, lon, alt, accuracyM, source: "device" };
+        locationTime = timestamp;
         overlayTime = 0;
         locationSource = "Device location";
         showLocation();
@@ -211,11 +266,22 @@ function overlaySettings() {
     label.append(input, layerNames[key]);
     content.append(label);
   }
-  const units=document.createElement("select"), label=document.createElement("label");
-  units.add(new Option("Statute miles","mi"));units.add(new Option("Kilometers","km"));units.value=unit;
-  label.append("Town distance units",units);content.append(label);
-  units.onchange=()=>{unit=units.value==="km"?"km":"mi"; overlayTime=0;
-    try { localStorage.setItem("distanceUnit",unit); } catch { /* optional preference */ }};
+  const units = document.createElement("select"),
+    label = document.createElement("label");
+  units.add(new Option("Statute miles", "mi"));
+  units.add(new Option("Kilometers", "km"));
+  units.value = unit;
+  label.append("Town distance units", units);
+  content.append(label);
+  units.onchange = () => {
+    unit = units.value === "km" ? "km" : "mi";
+    overlayTime = 0;
+    try {
+      localStorage.setItem("distanceUnit", unit);
+    } catch {
+      /* optional preference */
+    }
+  };
   const note = document.createElement("p");
   note.innerHTML =
     'Celestial positions include daylight. City labels indicate great-circle directions. Bright stars adapted from <a href="https://github.com/astronexus/HYG-Database">HYG</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). <a href="/sky-credits.txt">Catalog credits</a>';
@@ -232,9 +298,16 @@ function options() {
     content.append(button);
   }
   action("Sky overlays", overlaySettings);
-  action("Regional traffic", () => {
-    show("Regional traffic", "regional");
-    regionalView(content, panel);
+  action("Open rear camera", () => {
+    panel.close();
+    void capture.startCamera().catch(() => {
+      el("notice").textContent = "Camera unavailable.";
+    });
+  });
+  action("Private observations", () => void capture.openArchive());
+  action("Account and submissions", () => {
+    panel.close();
+    location.hash = "account";
   });
   action("Observer settings", settings);
   if (stop)
@@ -284,4 +357,18 @@ document.addEventListener("visibilitychange", () => {
 });
 frameId = requestAnimationFrame(frame);
 
-void loadTownCatalog().then(()=>{overlayTime=0;}).catch(()=>{el("notice").textContent="Town catalog unavailable.";});
+void loadTownCatalog()
+  .then(() => {
+    overlayTime = 0;
+  })
+  .catch(() => {
+    el("notice").textContent = "Town catalog unavailable.";
+  });
+
+setupCommunity(
+  () => {
+    capture.stopCamera();
+    if (panel.open) panel.close();
+  },
+  () => void capture.openArchive(),
+);

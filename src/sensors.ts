@@ -55,8 +55,20 @@ type SensorClass = {
 };
 
 export function enableSensors(
-  onPose: (heading: number, pitch: number, roll: number) => void,
-  onLocation: (lat: number, lon: number, alt: number | null) => void,
+  onPose: (
+    heading: number,
+    pitch: number,
+    roll: number,
+    accuracy: number | null,
+    reference: string,
+  ) => void,
+  onLocation: (
+    lat: number,
+    lon: number,
+    alt: number | null,
+    accuracy: number,
+    timestamp: number,
+  ) => void,
   onStatus: (message: string) => void,
 ): () => void {
   if (!window.isSecureContext) {
@@ -119,7 +131,15 @@ export function enableSensors(
     } else {
       poseMessage = "Relative heading. Align with a known true bearing.";
     }
-    onPose(heading, pose.pitch, pose.roll);
+    onPose(
+      heading,
+      pose.pitch,
+      pose.roll,
+      event.webkitCompassAccuracy != null && event.webkitCompassAccuracy >= 0
+        ? event.webkitCompassAccuracy
+        : null,
+      poseMessage,
+    );
     announce();
   }
   function reading(raw: Event) {
@@ -186,6 +206,8 @@ export function enableSensors(
               latitude,
               longitude,
               Number.isFinite(altitude) ? altitude : null,
+              accuracy,
+              position.timestamp,
             );
             locationMessage = `Location ±${Math.round(accuracy)} m`;
             window.clearTimeout(locationTimer);

@@ -15,7 +15,7 @@ const messages: Record<string, string> = {
   "access-denied": "Provider access denied",
   unavailable: "Provider temporarily unavailable",
 };
-export function regionalView(content: HTMLElement, dialog: HTMLDialogElement) {
+export function regionalView(content: HTMLElement, dialog?: HTMLDialogElement) {
   const selector = document.createElement("select"),
     label = document.createElement("label");
   label.textContent = "Survey region";
@@ -37,7 +37,8 @@ export function regionalView(content: HTMLElement, dialog: HTMLDialogElement) {
   }
   async function refresh() {
     stop();
-    if (document.hidden || !dialog.open || !selector.isConnected) return;
+    if (document.hidden || (dialog && !dialog.open) || !selector.isConnected)
+      return;
     const task = new AbortController();
     current = task;
     try {
@@ -80,14 +81,12 @@ export function regionalView(content: HTMLElement, dialog: HTMLDialogElement) {
     void refresh();
   };
   document.addEventListener("visibilitychange", refresh);
-  dialog.addEventListener(
-    "close",
-    () => {
-      stop();
-      document.removeEventListener("visibilitychange", refresh);
-    },
-    { once: true },
-  );
+  const dispose = () => {
+    stop();
+    document.removeEventListener("visibilitychange", refresh);
+  };
+  dialog?.addEventListener("close", dispose, { once: true });
   status.textContent = "Checking feed…";
   void refresh();
+  return dispose;
 }
