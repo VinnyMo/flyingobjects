@@ -57,21 +57,7 @@ if id "$app" >/dev/null 2>&1; then
 fi
 install -d -m 0700 /var/backups/flyingobjects
 backup=$(mktemp -d /var/backups/flyingobjects/deploy.XXXXXXXX)
-nginx -T >"$backup/active-before" 2>"$backup/validation-before"
-# Inspect expanded active includes, including multiline server_name declarations.
-python3 - "$backup/active-before" "$domain" "$enabled" "$conf" <<'PY'
-import os, re, sys
-dump, domain, *allowed = sys.argv[1:]
-parts = re.split(r'^# configuration file (.*):$', open(dump).read(), flags=re.M)
-for path, body in zip(parts[1::2], parts[2::2]):
-    if os.path.realpath(path) in allowed:
-        continue
-    body = re.sub(r'#[^\n]*', '', body)
-    for declaration in re.findall(r'\bserver_name\s+([^;]+);', body):
-        names = [n.strip("\042\047").lower().rstrip('.') for n in declaration.split()]
-        if domain in names or '.' + domain in names:
-            sys.exit('An active server block already declares this domain: ' + path)
-PY
+nginx_changed=0
 for pair in "conf:$conf" "enabled:$enabled" "unit:$unit" "current:$base/current"; do
   key=${pair%%:*}
   path=${pair#*:}
@@ -102,11 +88,13 @@ rollback() {
     fi
     restore current "$base/current"
     restore unit "$unit"
-    restore conf "$conf"
-    restore enabled "$enabled"
+    if (( nginx_changed )); then
+      restore conf "$conf"
+      restore enabled "$enabled"
+    fi
     systemctl daemon-reload
     if [[ $was_active == 1 ]]; then systemctl start "$app.service"; fi
-    nginx -t && systemctl reload nginx
+    if (( nginx_changed )); then nginx -t && systemctl reload nginx; fi
   fi
   exit "$rc"
 }
@@ -194,11 +182,30 @@ server {
     location / { return 301 https://$domain\$request_uri; }
 }
 NGINX
+inspect_nginx() {
+nginx -T >"$backup/active-before" 2>"$backup/validation-before"
+# Inspect expanded active includes, including multiline server_name declarations.
+python3 - "$backup/active-before" "$domain" "$enabled" "$conf" <<'PY'
+import os, re, sys
+dump, domain, *allowed = sys.argv[1:]
+parts = re.split(r'^# configuration file (.*):$', open(dump).read(), flags=re.M)
+for path, body in zip(parts[1::2], parts[2::2]):
+    if os.path.realpath(path) in allowed:
+        continue
+    body = re.sub(r'#[^\n]*', '', body)
+    for declaration in re.findall(r'\bserver_name\s+([^;]+);', body):
+        names = [n.strip("\042\047").lower().rstrip('.') for n in declaration.split()]
+        if domain in names or '.' + domain in names:
+            sys.exit('An active server block already declares this domain: ' + path)
+PY
+}
 activate() {
   local stage
-  if [[ -L $enabled ]] && cmp -s "$1" "$conf"; then nginx -t; return; fi
+  if [[ -L $enabled ]] && cmp -s "$1" "$conf"; then return 0; fi
+  if (( ! nginx_changed )); then inspect_nginx; fi
   stage=$(mktemp "${conf}.XXXXXXXX")
   install -m 0644 "$1" "$stage"
+  nginx_changed=1
   mv -T "$stage" "$conf"
   if ! exists "$enabled"; then ln -s "$conf" "$enabled"; fi
   nginx -t && systemctl reload nginx || die 'Nginx activation failed.'
@@ -225,8 +232,6 @@ issue_certificate() {
   fi
 }
 if [[ ! -s $cert/fullchain.pem ]]; then issue_certificate; fi
-openssl verify -purpose sslserver -verify_hostname "$domain" -untrusted "$cert/chain.pem" "$cert/cert.pem"
-openssl x509 -in "$cert/cert.pem" -noout -checkend 86400
 cat "$backup/http" > "$backup/https"
 cat >> "$backup/https" <<NGINX
 server {
@@ -298,14 +303,20 @@ while True:
     time.sleep(0.25)
 TLS_READY
 }
-echo "Waiting for Nginx to serve the issued certificate on loopback for $domain."
-wait_for_origin_tls "$domain" 443 "$cert/cert.pem" 30
-echo 'Checking the origin frontend and backend health.'
-verify_site --resolve "$domain:443:127.0.0.1"
+if (( nginx_changed )) || [[ -f $base/.renewal-test-pending ]]; then
+  openssl verify -purpose sslserver -verify_hostname "$domain" -untrusted "$cert/chain.pem" "$cert/cert.pem"
+  openssl x509 -in "$cert/cert.pem" -noout -checkend 86400
+  echo "Waiting for Nginx to serve the issued certificate on loopback for $domain."
+  wait_for_origin_tls "$domain" 443 "$cert/cert.pem" 30
+  echo 'Checking the origin frontend and backend health.'
+  verify_site --resolve "$domain:443:127.0.0.1"
+fi
 echo 'Checking the public HTTPS frontend and backend health.'
 verify_site
-redirect=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$domain/")
-[[ $redirect == "https://$domain/" ]] || die 'Public redirect failed.'
+if (( nginx_changed )); then
+  redirect=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$domain/")
+  [[ $redirect == "https://$domain/" ]] || die 'Public redirect failed.'
+fi
 # An interrupted first deployment may already have a valid manually issued lineage.
 if grep -Eq '^[[:space:]]*authenticator[[:space:]]*=[[:space:]]*manual[[:space:]]*$' "$renew"; then
   touch "$base/.renewal-test-pending"

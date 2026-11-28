@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- App-only releases skip Nginx configuration validation and reload when the enabled virtual host matches. Public HTTPS build and health checks still run.
+
 - Added FlyItalyADSB regional traffic summaries, a six-region verification command, private quota accounting and an operator diagnostic report. Individual sky tracks continue to use the simulator.
 
 - Routine releases reuse the installed TLS certificate and skip Certbot renewal simulations. Initial certificate setup still tests unattended renewal and retries an interrupted check.

@@ -18,3 +18,4 @@ jobs:
       - run: bash -n scripts/deploy.sh
       - run: bash test/dns-bootstrap.sh
       - run: python3 test/origin_tls.py
+      - run: bash test/nginx-activation.sh

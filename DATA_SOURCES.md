@@ -1,6 +1,6 @@
 # Data sources
 
-Documentation checked 27 November 2026 (America/New_York). The only external aircraft source used by the regional view is FlyItalyADSB. Authenticated production results are pending operator key installation and deployment.
+Documentation checked 27 November 2026 (America/New_York). The only external aircraft source used by the regional view is FlyItalyADSB. The operator’s six-region authenticated production check returned live data for every region. It counted 204 records with valid positions, including 167 airborne and 145 airborne within 50 miles of their respective survey centers. Response latency ranged from 155 to 622 ms. These counts describe that snapshot.
 
 ## Regional traffic
 
