@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# Run manually on the origin after building as your unprivileged checkout owner.
+set -Eeuo pipefail
+umask 022
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+domain=flyingobjects.vincentmossman.com
+app=flyingobjects
+port=4763
+base=/opt/$app
+conf=/etc/nginx/sites-available/$domain
+enabled=/etc/nginx/sites-enabled/$domain
+unit=/etc/systemd/system/$app.service
+challenge=/var/www/flyingobjects-acme
+cert=/etc/letsencrypt/live/$domain
+renew=/etc/letsencrypt/renewal/$domain.conf
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+marker='# Managed by flyingobjects/scripts/deploy.sh'
+die() { echo "$*" >&2; exit 1; }
+exists() { [[ -e "$1" || -L "$1" ]]; }
+[[ $EUID == 0 ]] || die "Run this reviewed script manually with sudo."
+for tool in nginx certbot openssl curl systemctl flock node python3 ss; do command -v "$tool" >/dev/null; done
+exec 9>/run/lock/flyingobjects-deploy.lock
+flock -n 9 || die 'A deployment is already running.'
+[[ -s $repo/dist/index.html && -s $repo/server/server.mjs ]] || die 'Build dist/ before deploying.'
+[[ -z $(find "$repo/dist" "$repo/server" ! -type f ! -type d -print -quit) ]] || die 'Release inputs must be regular files or directories.'
+systemctl is-active --quiet nginx
+systemctl is-active --quiet certbot.timer
+systemctl is-enabled --quiet certbot.timer
+getent ahosts "$domain" >/dev/null || die "DNS does not resolve $domain."
+for file in "$unit" "$conf"; do
+  if exists "$file"; then
+    [[ ! -L $file && -f $file ]] && grep -Fqx "$marker" "$file" || die "Unmanaged file at $file."
+  fi
+done
+if exists "$enabled"; then
+  [[ -L $enabled && $(readlink -f "$enabled") == "$conf" ]] || die "Unmanaged file at $enabled."
+fi
+if exists "$base"; then
+  [[ ! -L $base && -f $base/.managed && $(stat -c %u "$base") == 0 ]] || die "Unmanaged $base."
+fi
+if [[ ! -f $unit ]]; then
+  [[ -z $(systemctl show "$app.service" -p FragmentPath --value) ]] || die 'An existing service owns the name.'
+  [[ -z $(ss -H -ltn "sport = :$port") ]] || die "Port $port is in use."
+fi
+if exists "$cert" || exists "$renew"; then
+  [[ -f $base/.managed && -f $base/.owns-lineage && -s $renew && -s $cert/fullchain.pem ]] || die 'An existing certificate needs owner review.'
+fi
+if id "$app" >/dev/null 2>&1; then
+  [[ -f $base/.managed && $(getent passwd "$app" | cut -d: -f7) == /usr/sbin/nologin ]] || die 'Service user already exists and needs owner review.'
+fi
+install -d -m 0700 /var/backups/flyingobjects
+backup=$(mktemp -d /var/backups/flyingobjects/deploy.XXXXXXXX)
+nginx -T >"$backup/active-before" 2>"$backup/validation-before"
+# Inspect expanded active includes, including multiline server_name declarations.
+python3 - "$backup/active-before" "$domain" "$enabled" "$conf" <<'PY'
+import os, re, sys
+dump, domain, *allowed = sys.argv[1:]
+parts = re.split(r'^# configuration file (.*):$', open(dump).read(), flags=re.M)
+for path, body in zip(parts[1::2], parts[2::2]):
+    if os.path.realpath(path) in allowed:
+        continue
+    body = re.sub(r'#[^\n]*', '', body)
+    for declaration in re.findall(r'\bserver_name\s+([^;]+);', body):
+        names = [n.strip("\042\047").lower().rstrip('.') for n in declaration.split()]
+        if domain in names or '.' + domain in names:
+            sys.exit('An active server block already declares this domain: ' + path)
+PY
+for pair in "conf:$conf" "enabled:$enabled" "unit:$unit" "current:$base/current"; do
+  key=${pair%%:*}
+  path=${pair#*:}
+  if exists "$path"; then cp -a -- "$path" "$backup/$key"; fi
+done
+was_active=0
+was_enabled=0
+if systemctl is-active --quiet "$app"; then was_active=1; fi
+if systemctl is-enabled --quiet "$app" 2>/dev/null; then was_enabled=1; fi
+if [[ $was_active == 0 && -n $(ss -H -ltn "sport = :$port") ]]; then die "Port $port is occupied."; fi
+running_probe=''
+restore() {
+  local key=$1 path=$2
+  rm -f -- "$path"
+  if exists "$backup/$key"; then cp -a -- "$backup/$key" "$path"; fi
+}
+rollback() {
+  local rc=$?
+  trap - EXIT INT TERM
+  if [[ -n $running_probe ]]; then rm -f -- "$running_probe"; fi
+  if [[ $rc != 0 ]]; then
+    set +e
+    echo "Deployment failed. Restoring from $backup" >&2
+    systemctl stop "$app.service" 2>/dev/null
+    if [[ $was_enabled == 0 ]]; then systemctl disable "$app.service" 2>/dev/null; fi
+    restore current "$base/current"
+    restore unit "$unit"
+    restore conf "$conf"
+    restore enabled "$enabled"
+    systemctl daemon-reload
+    if [[ $was_active == 1 ]]; then systemctl start "$app.service"; fi
+    nginx -t && systemctl reload nginx
+  fi
+  exit "$rc"
+}
+trap rollback EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+install -d -m 0755 "$base" "$base/releases" "$challenge/.well-known/acme-challenge"
+touch "$base/.managed"
+if ! id "$app" >/dev/null 2>&1; then
+  useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$app"
+fi
+install -d -m 0700 /etc/flyingobjects
+if ! exists /etc/flyingobjects/backend.env; then install -m 0600 /dev/null /etc/flyingobjects/backend.env; fi
+[[ ! -L /etc/flyingobjects/backend.env && $(stat -c '%a:%u' /etc/flyingobjects/backend.env) == 600:0 ]] || die 'Expected root-owned mode 0600 backend.env.'
+release=$(mktemp -d "$base/releases/release.XXXXXXXX")
+cp -R -- "$repo/dist" "$repo/server" "$release/"
+chown -R root:root "$release"
+find "$release" -type d -exec chmod 0755 {} +
+find "$release" -type f -exec chmod 0644 {} +
+ln -s "$release" "$release.next"
+mv -Tf "$release.next" "$base/current"
+cat >"$backup/new-unit" <<UNIT
+$marker
+[Unit]
+Description=Flying Objects backend
+After=network.target
+
+[Service]
+Type=simple
+User=$app
+Group=$app
+EnvironmentFile=/etc/flyingobjects/backend.env
+WorkingDirectory=$base/current
+ExecStart=/usr/bin/node $base/current/server/server.mjs
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+install -m 0644 "$backup/new-unit" "$unit"
+systemctl daemon-reload
+systemctl enable "$app.service"
+systemctl restart "$app.service"
+fetch() { curl --noproxy '*' --fail --silent --show-error --max-time 12 "$@"; }
+fetch --retry 5 --retry-connrefused "http://127.0.0.1:$port/api/health" >"$backup/health"
+[[ $(ss -H -ltn "sport = :$port" | awk '{print $4}') == "127.0.0.1:$port" ]] || die 'Backend must bind exclusively to IPv4 loopback.'
+cat >"$backup/http" <<NGINX
+$marker
+server {
+    listen 80;
+    listen [::]:80;
+    server_name $domain;
+    access_log off;
+    location ^~ /.well-known/acme-challenge/ { root $challenge; try_files \$uri =404; }
+    location / { return 301 https://$domain\$request_uri; }
+}
+NGINX
+activate() {
+  local stage
+  stage=$(mktemp "${conf}.XXXXXXXX")
+  install -m 0644 "$1" "$stage"
+  mv -T "$stage" "$conf"
+  if ! exists "$enabled"; then ln -s "$conf" "$enabled"; fi
+  nginx -t && systemctl reload nginx || die 'Nginx activation failed.'
+}
+if [[ ! -s $cert/fullchain.pem || ! -f $conf ]]; then activate "$backup/http"; fi
+running_probe=$(mktemp "$challenge/.well-known/acme-challenge/probe.XXXXXXXX")
+probe=$(openssl rand -hex 24)
+echo "$probe" > "$running_probe"
+chmod 0644 "$running_probe"
+[[ $(fetch --location --proto-redir '=https' "http://$domain/.well-known/acme-challenge/${running_probe##*/}") == "$probe" ]] || die 'Public HTTP challenge did not reach this origin. Check DNS and edge redirects.'
+if [[ ! -s $cert/fullchain.pem ]]; then
+  touch "$base/.owns-lineage"
+  certbot certonly --non-interactive --agree-tos --webroot -w "$challenge" \
+    --cert-name "$domain" -d "$domain" --deploy-hook 'nginx -t && systemctl reload nginx'
+fi
+openssl x509 -in "$cert/fullchain.pem" -noout -checkhost "$domain" -checkend 86400
+cat "$backup/http" > "$backup/https"
+cat >> "$backup/https" <<NGINX
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name $domain;
+    ssl_certificate $cert/fullchain.pem;
+    ssl_certificate_key $cert/privkey.pem;
+    root $base/current/dist;
+    index index.html;
+    access_log off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)" always;
+    location ^~ /.well-known/acme-challenge/ { root $challenge; try_files \$uri =404; }
+    location /api/ {
+        proxy_pass http://127.0.0.1:$port;
+        proxy_set_header Host localhost;
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Real-IP "";
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 10s;
+    }
+    location / { try_files \$uri \$uri/ =404; }
+}
+NGINX
+activate "$backup/https"
+verify_site() {
+  local -a options=("$@")
+  fetch "${options[@]}" "https://$domain/?deployment=$probe" >"$backup/index-verified"
+  cmp -s "$backup/index-verified" "$release/dist/index.html" || die 'HTTPS served a different frontend build.'
+  fetch "${options[@]}" "https://$domain/api/health" >"$backup/health-verified"
+  python3 - "$backup/health" "$backup/health-verified" <<'PYTHON'
+import json, sys
+origin, public = (json.load(open(path)) for path in sys.argv[1:])
+if origin.get("status") != "ok" or origin != public:
+    sys.exit("HTTPS health response does not match the origin.")
+PYTHON
+}
+verify_site --resolve "$domain:443:127.0.0.1"
+verify_site
+redirect=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$domain/")
+[[ $redirect == "https://$domain/" ]] || die 'Public redirect failed.'
+certbot renew --dry-run --cert-name "$domain" --no-random-sleep-on-renew
+echo "Verified https://$domain/ and renewal. Backup: $backup"
