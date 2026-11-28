@@ -1,6 +1,6 @@
 # Observation archive operations
 
-The SQLite observation archive lives at `/var/lib/flyingobjects/observations.sqlite`. Treat the whole database, its WAL files and every snapshot as private. The archive contains originals, derived images, case records and private observer information. Nginx serves the frontend from a separate directory. Public image requests must go through the application's publication checks.
+The SQLite observation archive lives at `/var/lib/flyingobjects/observations.sqlite`. Treat the whole database, its WAL files and every snapshot as private. The server archive contains submitted image derivatives, case records, invitation hashes, session hashes and private moderation data. Original photographs, exact coordinates and precise UTC capture times reside in the observer’s browser IndexedDB. Server backups cover submitted copies only. Nginx serves the frontend from a separate directory. Public image requests must go through the application's publication checks.
 
 ## Media processing
 
