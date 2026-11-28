@@ -50,3 +50,59 @@ test("city horizon uses initial geographic bearing and surface distance across d
   assert.ok(Math.abs(c.km - 222.39) < 0.1);
   assert.equal(c.v[2], 0);
 });
+test("constellation figures rotate with the observer and above-horizon labels identify their actual regions", async () => {
+  const { regionAt } = await import("../src/overlays.ts");
+  const sky = skySnapshot(site, date, defaultLayers);
+  assert.equal(sky.figures.length, 219);
+  for (const {
+    name,
+    v: [e, n, u],
+  } of sky.names.filter((label) => label.v[2] > 0)) {
+    assert.equal(
+      regionAt(
+        site,
+        date,
+        (Math.atan2(e, n) * 180) / Math.PI,
+        (Math.asin(u) * 180) / Math.PI,
+      ),
+      name,
+    );
+  }
+  assert.equal(regionAt(site, date, 0, -1), null);
+});
+test("worldwide gazetteer includes smaller communities and only labels local settlements", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { gunzipSync } = await import("node:zlib");
+  const { horizonTowns, cardinal, formatTownDistance } =
+    await import("../src/towns.ts");
+  const towns = gunzipSync(
+    readFileSync(new URL("../public/towns-v1.tsv.gz", import.meta.url)),
+  )
+    .toString()
+    .trimEnd()
+    .split("\n")
+    .map((row) => {
+      const [lat, lon, name] = row.split("\t");
+      return [Number(lat), Number(lon), name];
+    });
+  assert.ok(towns.length > 150000);
+  for (const [lat, lon] of [
+    [41.6, -93.6],
+    [-43.5, 172.6],
+    [13, 80],
+  ]) {
+    const found = horizonTowns({ lat, lon, alt: 0 }, towns);
+    assert.ok(found.length > 10 && found.every((t) => t.km <= 160.9344));
+  }
+  const dateline = { lat: 0, lon: 179.9, alt: 0 };
+  assert.deepEqual(
+    horizonTowns(dateline, [
+      [0, -179.1, "Local"],
+      [0, -178.6, "Distant"],
+    ]).map((c) => c.name),
+    ["Local"],
+  );
+  assert.equal(formatTownDistance(160.9344), "100 mi");
+  assert.equal(formatTownDistance(160.9344, "km"), "161 km");
+  assert.equal(cardinal(348.75), "N");
+});

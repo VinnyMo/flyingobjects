@@ -36,3 +36,16 @@ https://creativecommons.org/licenses/by-sa/4.0/
 City bearings use Natural Earth 1:110m populated places (simple), public domain.
 https://www.naturalearthdata.com/about/terms-of-use/
 Coordinates rounded, names retained, entries sorted by source population.
+
+Horizon towns and cities adapted from GeoNames cities1000, 2026-11-27 snapshot.
+Names/coordinates selected, rounded, sorted and compressed. CC BY 4.0.
+https://download.geonames.org/export/dump/
+https://creativecommons.org/licenses/by/4.0/
+
+Constellation figures adapted from Stellarium's team, Modern sky culture
+(line sequences), and David Nash / Astronexus, HYG v4.0 (J2000 positions).
+HIP sequences were converted to polylines, coordinates rounded. Both source
+data sets and the resulting figures.json are licensed CC BY-SA 4.0.
+https://github.com/Stellarium/stellarium/tree/master/skycultures/modern
+https://github.com/astronexus/HYG-Database
+https://creativecommons.org/licenses/by-sa/4.0/

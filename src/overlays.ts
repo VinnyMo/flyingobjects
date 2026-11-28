@@ -1,5 +1,9 @@
 import {
   AstroTime,
+  Vector,
+  Constellation,
+  EquatorFromVector,
+  Rotation_HOR_EQJ,
   Body,
   Equator,
   Observer,
@@ -9,23 +13,29 @@ import {
   Spherical,
   VectorFromSphere,
 } from "astronomy-engine";
-import type { RotationMatrix, Vector } from "astronomy-engine";
+import type { RotationMatrix } from "astronomy-engine";
 import stars from "./catalog/stars.json" with { type: "json" };
 import regions from "./catalog/regions.json" with { type: "json" };
-import cities from "./catalog/cities.json" with { type: "json" };
-import { dot, project, rad, surface, wrap } from "./sky.ts";
+import figures from "./catalog/figures.json" with { type: "json" };
+import { cardinal, formatTownDistance, horizonTowns } from "./towns.ts";
+import type { DistanceUnit } from "./towns.ts";
+export type { DistanceUnit } from "./towns.ts";
+export { cityDirection, loadTownCatalog } from "./towns.ts";
+import { dot, project, rad } from "./sky.ts";
 import type { Place, Vec } from "./sky.ts";
 
 export const layerNames = {
+  figures: "Constellation figures",
   regions: "Constellation boundaries and names",
   stars: "Bright stars",
   planets: "Planets",
   sun: "Sun",
   moon: "Moon",
-  cities: "City bearings and distances",
+  cities: "Town and city bearings (100 miles)",
 };
 export type Layers = Record<keyof typeof layerNames, boolean>;
 export const defaultLayers: Layers = {
+  figures: true,
   regions: true,
   stars: true,
   planets: true,
@@ -62,19 +72,37 @@ const catalog = stars.map(([a, d, mag, name]) => ({
   name: String(name),
 }));
 
-export function cityDirection(from: Place, lat: number, lon: number) {
-  const dl = (lon - from.lon) * rad,
-    a = from.lat * rad,
-    b = lat * rad;
-  const az = Math.atan2(
-    Math.sin(dl) * Math.cos(b),
-    Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dl),
+const paths = figures.map((path) => path.map(([a, d]) => equatorial(a, d)));
+export function regionAt(
+  place: Place,
+  date: Date,
+  heading: number,
+  pitch: number,
+): string | null {
+  if (
+    !Number.isFinite(heading) ||
+    !Number.isFinite(pitch) ||
+    pitch < 0 ||
+    pitch > 90
+  )
+    return null;
+  const t = new AstroTime(date),
+    alt = pitch * rad,
+    az = heading * rad;
+  const direction = new Vector(
+    Math.cos(alt) * Math.cos(az),
+    -Math.cos(alt) * Math.sin(az),
+    Math.sin(alt),
+    t,
   );
-  return {
-    bearing: wrap(az / rad),
-    km: surface(from, { lat, lon, alt: 0 }) / 1000,
-    v: [Math.sin(az), Math.cos(az), 0] as Vec,
-  };
+  const eq = EquatorFromVector(
+    RotateVector(
+      Rotation_HOR_EQJ(t, new Observer(place.lat, place.lon, place.alt)),
+      direction,
+    ),
+  );
+  const region = Constellation(eq.ra, eq.dec);
+  return region.symbol === "Ant" ? "Antlia" : region.name;
 }
 export function skySnapshot(place: Place, date: Date, layers: Layers) {
   const eye = new Observer(place.lat, place.lon, place.alt),
@@ -112,15 +140,10 @@ export function skySnapshot(place: Place, date: Date, layers: Layers) {
     edges: layers.regions
       ? boundaries.map((edge) => edge.map((v) => enu(rot, v)))
       : [],
-    cities: layers.cities
-      ? cities
-          .map(([name, lat, lon]) => ({
-            name: String(name),
-            ...cityDirection(place, Number(lat), Number(lon)),
-          }))
-          .filter((c) => c.km > 1 && c.km < 20010)
-          .sort((a, b) => a.km - b.km)
+    figures: layers.figures
+      ? paths.map((line) => line.map((v) => enu(rot, v)))
       : [],
+    cities: layers.cities ? horizonTowns(place) : [],
   };
 }
 type Camera = [Vec, Vec, Vec];
@@ -138,6 +161,7 @@ export function drawOverlays(
   f: number,
   w: number,
   h: number,
+  unit: DistanceUnit = "mi",
 ) {
   const screen = (v: Vec) => project(v, camera, f, w, h);
   const visible = (v: Vec) => {
@@ -146,27 +170,31 @@ export function drawOverlays(
     return p && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h ? p : null;
   };
   ctx.save();
-  ctx.beginPath();
-  for (const edge of data.edges)
-    for (let i = 1; i < edge.length; i++) {
-      const a = edge[i - 1],
-        b = edge[i];
-      const above = clip(a, b, a[2], b[2]);
-      if (!above) continue;
-      const front = clip(
-        ...above,
-        dot(above[0], camera[2]) - 0.02,
-        dot(above[1], camera[2]) - 0.02,
-      );
-      if (!front) continue;
-      const p = screen(front[0])!,
-        q = screen(front[1])!;
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(q.x, q.y);
-    }
-  ctx.strokeStyle = "rgba(235,246,255,.65)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  function strokes(edges: Vec[][], color: string) {
+    ctx.beginPath();
+    for (const edge of edges)
+      for (let i = 1; i < edge.length; i++) {
+        const a = edge[i - 1],
+          b = edge[i];
+        const above = clip(a, b, a[2], b[2]);
+        if (!above) continue;
+        const front = clip(
+          ...above,
+          dot(above[0], camera[2]) - 0.02,
+          dot(above[1], camera[2]) - 0.02,
+        );
+        if (!front) continue;
+        const p = screen(front[0])!,
+          q = screen(front[1])!;
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+      }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  strokes(data.edges, "rgba(230,245,255,.4)");
+  strokes(data.figures, "rgba(255,242,201,.82)");
   const labels: { x: number; y: number; width: number }[] = [];
   function label(text: string, x: number, y: number, color: string) {
     const width = ctx.measureText(text).width;
@@ -218,7 +246,11 @@ export function drawOverlays(
     const p = visible(c.v);
     if (p)
       label(
-        c.name + " · " + Math.round(c.km).toLocaleString() + " km",
+        c.name +
+          " · " +
+          formatTownDistance(c.km, unit) +
+          " " +
+          cardinal(c.bearing),
         p.x,
         p.y + 18,
         "#edf6d0",
