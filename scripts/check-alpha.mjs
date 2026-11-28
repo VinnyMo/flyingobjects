@@ -86,17 +86,23 @@ try {
       .click();
   }
   async function manual(p) {
-    await p.getByText("Enter location manually", { exact: true }).click();
-    await p.getByLabel("Latitude", { exact: true }).fill("39.96");
-    await p.getByLabel("Longitude", { exact: true }).fill("-83");
-    await p.getByRole("button", { name: "Use this location" }).click();
+    const picker = p.getByLabel("City or state");
+    if (!(await picker.isVisible()))
+      await p.getByRole("button", { name: "Choose a city instead" }).click();
+    await picker.fill("Columbus Ohio");
+    await p
+      .locator("#city-results")
+      .getByRole("button", { name: "Columbus, Ohio", exact: true })
+      .click();
   }
   async function credentials(p, user, pw, create = false) {
+    if (create)
+      await p.getByRole("button", { name: "Create an account" }).click();
     await p.getByLabel("Username", { exact: true }).fill(user);
-    await p.getByLabel("Password ·").fill(pw);
+    await p.getByLabel("Password", { exact: true }).fill(pw);
     await p
       .getByRole("button", {
-        name: create ? "Create observer account" : "Sign in with password",
+        name: create ? "Create account" : "Sign in",
         exact: true,
       })
       .click();
@@ -117,9 +123,7 @@ try {
     .getByRole("button", { name: "Use my location", exact: true })
     .click();
   await desktop.getByText(/Location access is off/).waitFor();
-  await desktop.getByLabel("Latitude", { exact: true }).fill("39.96");
-  await desktop.getByLabel("Longitude", { exact: true }).fill("-83");
-  await desktop.getByRole("button", { name: "Use this location" }).click();
+  await manual(desktop);
   await credentials(
     desktop,
     "field_observer",
@@ -184,7 +188,7 @@ try {
     .getByLabel("Private description")
     .fill("Private synthetic field note");
   await page.getByRole("button", { name: "Save privately" }).click();
-  await page.getByRole("button", { name: "Prepare public submission" }).click();
+  await page.getByRole("button", { name: "Submit for review" }).click();
   await page
     .getByLabel("Approximate observer region")
     .selectOption("United States · Ohio");
@@ -220,11 +224,11 @@ try {
   await reviewer.getByText("fixture_admin · admin").waitFor();
   await nav(reviewer, "Administration");
   await reviewer.getByRole("button", { name: "Generate invitation" }).click();
-  const issuedCode = reviewer.locator("#workspace output").filter({ hasText: "Copy this one-time code" });
+  const issuedCode = reviewer
+    .locator("#workspace output")
+    .filter({ hasText: "Copy this one-time code" });
   await issuedCode.waitFor();
-  const code = (await issuedCode.innerText())
-    .split(": ")
-    .pop();
+  const code = (await issuedCode.innerText()).split(": ").pop();
   await nav(desktop, "Account");
   await desktop.getByText("Moderator invitation", { exact: true }).click();
   await desktop.getByLabel("Moderator code").fill(code);
@@ -248,9 +252,11 @@ try {
   await nav(reviewer, "Moderation");
   await reviewer.getByText(/empty/i).waitFor();
   await nav(page, "Research");
-  await page
-    .getByRole("heading", { name: "1 published observations" })
-    .waitFor();
+  await page.locator(".metrics strong").first().waitFor();
+  assert.equal(
+    await page.locator(".metrics strong").first().textContent(),
+    "1",
+  );
   await nav(page, "Unidentified Flying Objects");
   await page.locator("article a").first().click();
   assert.ok(
@@ -263,25 +269,22 @@ try {
   await desktop
     .getByRole("button", { name: "Photograph", exact: true })
     .click();
+  await desktop.getByText("Import a photograph", { exact: true }).click();
   const sample = await desktop.evaluate(
     () => document.createElement("canvas").toDataURL("image/png").split(",")[1],
   );
-  await desktop
-    .getByLabel("Original JPEG or PNG")
-    .setInputFiles({
-      name: "sample.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(sample, "base64"),
-    });
+  await desktop.getByLabel("Original JPEG or PNG").setInputFiles({
+    name: "sample.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(sample, "base64"),
+  });
   await desktop
     .getByLabel("Observation date and time")
     .fill("2025-01-02T03:04");
   await desktop
     .getByRole("button", { name: "Review imported photograph" })
     .click();
-  await desktop
-    .getByRole("button", { name: "Prepare public submission" })
-    .click();
+  await desktop.getByRole("button", { name: "Submit for review" }).click();
   await desktop.getByLabel("I approve this image").check();
   await desktop.getByText("Submit for moderation").click();
   await desktop.getByText("Submitted for moderator review.").waitFor();
@@ -311,9 +314,7 @@ try {
         .waitFor();
       await p.getByLabel("Close panel").click();
       await nav(p, "Account");
-      await p
-        .getByRole("button", { name: "Create observer account" })
-        .waitFor();
+      await p.getByRole("button", { name: "Create an account" }).waitFor();
       console.log(
         "PASS mobile-width WebKit manual onboarding, camera denial and guest account",
       );

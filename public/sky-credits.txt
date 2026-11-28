@@ -51,3 +51,9 @@ https://github.com/astronexus/HYG-Database
 https://creativecommons.org/licenses/by-sa/4.0/
 
 Private geographic consistency check: Natural Earth public-domain 1:50m U.S. state boundaries, simplified and rounded for on-device processing.
+
+City search and nearest-city labels use the same GeoNames cities1000 snapshot
+(CC BY 4.0). Names, rounded coordinates, country or U.S. state are retained in
+population order. Build with scripts/build-place-index.py.
+Interface icons: Feather 4.29.2, copyright Cole Bemis, MIT.
+https://feathericons.com/ · /licenses/feather.txt

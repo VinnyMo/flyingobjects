@@ -1,3 +1,5 @@
+import { icon } from "./icons";
+import { nearbyName } from "./places";
 import {
   pendingDraft,
   setPendingDraft,
@@ -465,9 +467,25 @@ export function createObservationCapture(ui: Integration) {
       },
       error,
     );
+    const meta = tag("p");
+    meta.className = "photo-meta";
+    const describe = (site: string) => {
+      meta.textContent = [
+        new Date(note.utc).toUTCString(),
+        site,
+        note.constellation,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    };
+    describe(loc ? "Observer location recorded" : "Location unavailable");
+    if (loc)
+      void nearbyName(loc)
+        .then(describe)
+        .catch(() => {});
     ui.content.append(
       image,
-      download,
+      meta,
       details("Private capture measurements", {
         "Observation UTC": note.utc,
         "Capture source":
@@ -541,13 +559,15 @@ export function createObservationCapture(ui: Integration) {
       astro,
     ])
       if (child) investigation.append(child);
-    ui.content.append(investigation, saveButton);
+    const measurements = ui.content.querySelector("details");
+    measurements?.append(download);
+    ui.content.append(saveButton);
     if (note.receipt)
       ui.content.append(tag("p", "Submitted for review · " + note.receipt));
     else
       ui.content.append(
         button(
-          "Prepare public submission",
+          "Submit for review",
           async () => {
             await save();
             await publication(note, blob);
@@ -556,6 +576,15 @@ export function createObservationCapture(ui: Integration) {
         ),
       );
     ui.content.append(
+      button(
+        "Retake or replace",
+        async () => {
+          await save();
+          photoOptions();
+        },
+        error,
+      ),
+      investigation,
       button("Private archive", openArchive, error),
       button(
         "Delete private observation",
@@ -581,14 +610,20 @@ export function createObservationCapture(ui: Integration) {
     const when = tag("input");
     when.type = "datetime-local";
     when.required = true;
-    ui.content.append(
-      button("Use rear camera", startCamera, error),
-      tag("h3", "Import a photograph"),
+    const cameraButton = button("Use rear camera", startCamera, error);
+    cameraButton.className = "primary photo-action";
+    cameraButton.insertAdjacentHTML("afterbegin", icon("camera"));
+    const imported = tag("details"),
+      summary = tag("summary", "Import a photograph");
+    summary.insertAdjacentHTML("afterbegin", icon("image"));
+    imported.append(summary);
+    ui.content.append(cameraButton, imported);
+    imported.append(
       field("Original JPEG or PNG · up to 10 MiB", file),
       field("Observation date and time (UTC)", when),
       tag(
         "p",
-        "Enter the original observation time in UTC. If the JPEG contains GPS coordinates, these stay private and can be checked against your selected U.S. state. Photo metadata can be edited.",
+        "Use the original capture time in UTC. Embedded photo coordinates stay private.",
       ),
       button(
         "Review imported photograph",
@@ -629,8 +664,8 @@ export function createObservationCapture(ui: Integration) {
         },
         error,
       ),
-      button("My private observations", openArchive, error),
     );
+    ui.content.append(button("My private observations", openArchive, error));
   }
   async function publication(note: Observation, original: Blob) {
     const ticket = begin("Public submission preview");

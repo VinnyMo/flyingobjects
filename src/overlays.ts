@@ -193,16 +193,19 @@ export function drawOverlays(
     ctx.lineWidth = 1;
     ctx.stroke();
   }
-  strokes(data.edges, "rgba(230,245,255,.4)");
-  strokes(data.figures, "rgba(255,242,201,.82)");
+  strokes(data.edges, "rgba(230,245,255,.18)");
+  strokes(data.figures, "rgba(255,242,201,.60)");
   const labels: { x: number; y: number; width: number }[] = [];
   function label(text: string, x: number, y: number, color: string) {
     const width = ctx.measureText(text).width;
     if (
       x - width / 2 < 1 ||
       x + width / 2 > w - 1 ||
-      y < 12 ||
-      y > h ||
+      y < 108 ||
+      y > h - 12 ||
+      (h < 480 && w > h
+        ? x + width / 2 > w - 236 && y > h - 185
+        : Math.abs(x - w / 2) < 170 + width / 2 && y > h - 142) ||
       labels.some(
         (l) =>
           Math.abs(x - l.x) < (width + l.width) / 2 + 6 &&
@@ -211,8 +214,8 @@ export function drawOverlays(
     )
       return;
     labels.push({ x, y, width });
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#284e60";
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(20,48,64,.7)";
     ctx.strokeText(text, x, y);
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
@@ -224,7 +227,7 @@ export function drawOverlays(
     const p = visible(s.v);
     if (p) {
       ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(1, 2.6 - s.mag * 0.45), 0, 2 * Math.PI);
+      ctx.arc(p.x, p.y, Math.max(0.8, 2.1 - s.mag * 0.4), 0, 2 * Math.PI);
       ctx.fillStyle = "#fff";
       ctx.fill();
     }
@@ -239,15 +242,20 @@ export function drawOverlays(
     ctx.fill();
     label(body.name, p.x, p.y - 9, "#fff5d6");
   }
+  ctx.font = "500 11px system-ui";
+  ctx.letterSpacing = "1px";
   for (const s of data.names) {
     const p = visible(s.v);
-    if (p) label(s.name, p.x, p.y, "#e5f4ff");
+    if (p) label(s.name.toUpperCase(), p.x, p.y, "#e5f4ff");
   }
+  ctx.letterSpacing = "0px";
+  ctx.font = "500 12px system-ui";
   for (const c of data.cities) {
     const p = visible(c.v);
     if (!p) continue;
     const length = Math.hypot(camera[0][2], camera[1][2]);
     if (length < 0.001) continue;
+    const offset = h < 640 ? 32 : 48;
     const dx = -camera[0][2] / length,
       dy = camera[1][2] / length;
     if (
@@ -257,18 +265,18 @@ export function drawOverlays(
           formatTownDistance(c.km, unit) +
           " " +
           cardinal(c.bearing),
-        p.x + dx * 48,
-        p.y + dy * 48 + 4,
-        "#edf6d0",
+        p.x + dx * offset,
+        p.y + dy * offset + 4,
+        "#e1ebf4",
       )
     ) {
       ctx.beginPath();
-      ctx.moveTo(p.x + dx * 34, p.y + dy * 34);
+      ctx.moveTo(p.x + dx * (offset - 14), p.y + dy * (offset - 14));
       ctx.lineTo(p.x + dx * 4, p.y + dy * 4);
       ctx.lineTo(p.x + dx * 10 - dy * 3, p.y + dy * 10 + dx * 3);
       ctx.moveTo(p.x + dx * 4, p.y + dy * 4);
       ctx.lineTo(p.x + dx * 10 + dy * 3, p.y + dy * 10 - dx * 3);
-      ctx.strokeStyle = "#eef6d3";
+      ctx.strokeStyle = "#adc2b4";
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }

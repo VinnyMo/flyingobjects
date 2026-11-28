@@ -54,7 +54,7 @@ const assert = require("node:assert/strict");
       .click();
     assert.equal(await page.locator("#content ul li").count(), 3);
     await page
-      .getByRole("button", { name: "Prepare public submission" })
+      .getByRole("button", { name: "Submit for review" })
       .click();
     await page
       .getByLabel("Approximate observer region")

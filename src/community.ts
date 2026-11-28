@@ -1,3 +1,5 @@
+import { nearbyName } from "./places";
+import { icon } from "./icons";
 import { session as getSession, invalidateSession } from "./session";
 import { locationState } from "./location";
 import { regionalView } from "./regional";
@@ -108,6 +110,17 @@ function caseLink(c: Case) {
 function listing(parent: HTMLElement, rows: Case[]) {
   for (const c of rows) {
     const article = node("article");
+    if (c.visibility === "published") {
+      const photo = node("img");
+      photo.src = "/api/alpha/cases/" + encodeURIComponent(c.id) + "/image";
+      photo.alt = "Submitted observation";
+      photo.loading = "lazy";
+      article.className = "case-card";
+      article.append(photo);
+    }
+    const identifier = node("small", "Case " + c.id.slice(0, 8));
+    identifier.className = "case-id";
+    article.append(identifier);
     article.append(
       caseLink(c),
       node(
@@ -193,6 +206,7 @@ export function setupCommunity(
     const sheet = node("div"),
       notice = node("p");
     sheet.className = "archive-sheet";
+    sheet.dataset.route = route;
     notice.setAttribute("role", "status");
     workspace.replaceChildren(sheet);
     workspace.scrollTop = 0;
@@ -225,15 +239,38 @@ export function setupCommunity(
         dispose = regionalView(area, establish);
       } else if (route === "cases") {
         head("Unidentified Flying Objects");
-        sheet.append(action("Submit a photograph", photo));
+        const submit = action("Submit observation", photo);
+        submit.className = "primary";
+        sheet.append(submit);
         sheet.append(filterForm("cases", params));
+        notice.textContent = "Loading observations…";
         const data = await api<{ rows: Case[]; page: number; total: number }>(
           "cases?" + params,
         );
-        sheet.append(node("p", data.total + " published observations"));
+        notice.textContent = "";
+        if (data.total)
+          sheet.append(node("p", data.total + " published observations"));
         listing(sheet, data.rows);
-        if (!data.rows.length)
-          sheet.append(node("p", "No published cases match this search."));
+        if (!data.rows.length) {
+          const empty = node("section");
+          empty.className = "empty";
+          empty.innerHTML = icon("archive");
+          empty.append(
+            node(
+              "h2",
+              params.size
+                ? "No matching observations"
+                : "No published observations yet",
+            ),
+            node(
+              "p",
+              params.size
+                ? "Change your filters to search again."
+                : "Approved photographs and case files will appear here.",
+            ),
+          );
+          sheet.append(empty);
+        }
         for (const [n, text] of [
           [data.page - 1, "Previous"],
           [data.page + 1, "Next"],
@@ -451,18 +488,36 @@ export function setupCommunity(
             }),
           );
         sheet.append(filterForm("research", params));
+        notice.textContent = "Loading research…";
         const data = await api<Research>("research?" + params);
-        sheet.append(
-          node("h2", data.total + " published observations"),
-          node(
-            "p",
-            "Identified: " +
-              (data.states.find((s) => s.label === "Identified")?.n || 0) +
-              " · Unresolved: " +
-              (data.total -
-                (data.states.find((s) => s.label === "Identified")?.n || 0)),
-          ),
-        );
+        notice.textContent = "";
+        const counts = node("section");
+        counts.className = "metrics";
+        const resolved =
+          data.states.find((s) => s.label === "Identified")?.n || 0;
+        for (const [label, n] of [
+          ["Published", data.total],
+          ["Unresolved", data.total - resolved],
+          ["Resolved", resolved],
+        ] as const) {
+          const item = node("div");
+          item.append(node("strong", String(n)), node("span", label));
+          counts.append(item);
+        }
+        sheet.querySelector("h1")!.after(counts);
+        if (!data.total) {
+          const empty = node("section");
+          empty.className = "empty";
+          empty.innerHTML = icon("bar-chart-2");
+          empty.append(
+            node("h2", "Awaiting published observations"),
+            node(
+              "p",
+              "Distributions and historical associations appear as cases are reviewed.",
+            ),
+          );
+          sheet.append(empty);
+        }
         for (const [title, rows] of [
           ["Identification status", data.states],
           ["Monthly observations", data.frequency],
@@ -471,14 +526,25 @@ export function setupCommunity(
           ["Proposed explanations", data.explanations],
           ["Evidence quality", data.quality],
         ] as const) {
+          if (!rows.length) continue;
           const group = node("article");
           group.append(node("h2", title));
-          for (const row of rows)
-            group.append(node("p", (row.label || "Unknown") + " · " + row.n));
+          for (const row of rows) {
+            const line = node("p", (row.label || "Unknown") + " · " + row.n),
+              bar = node("progress");
+            bar.value = row.n;
+            bar.max = Math.max(...rows.map((r) => r.n), 1);
+            bar.setAttribute("aria-label", row.label || "Unknown");
+            group.append(line, bar);
+          }
           if (!rows.length) group.append(node("p", "No published data."));
           sheet.append(group);
         }
-        sheet.append(node("h2", "Reviewed historical associations"));
+        if (data.total)
+          sheet.append(
+            node("h2", "Reviewed historical associations"),
+            node("p", data.associations.length + " reviewed"),
+          );
         for (const p of data.associations) {
           const row = node("p");
           row.append(
@@ -489,35 +555,40 @@ export function setupCommunity(
           );
           sheet.append(row);
         }
-        sheet.append(node("h2", "Recently resolved"));
+        if (data.resolved.length) sheet.append(node("h2", "Recently resolved"));
         for (const c of data.resolved) sheet.append(caseLink(c));
       } else if (route === "settings") {
         head("Settings");
         const info = node("p");
         function update() {
           const v = locationState.current;
-          info.textContent = v
-            ? (v.source === "manual" ? "Manual location" : "Device location") +
-              " · " +
-              v.lat.toFixed(2) +
-              "°, " +
-              v.lon.toFixed(2) +
-              "° · " +
-              new Date(v.timestamp).toLocaleString()
-            : "Location unavailable";
+          info.textContent = v ? "Observing site" : "Location unavailable";
+          if (v)
+            void nearbyName(v)
+              .then((name) => {
+                if (locationState.current === v)
+                  info.textContent =
+                    name +
+                    " · " +
+                    (v.source === "manual"
+                      ? "Chosen location"
+                      : "Device location");
+              })
+              .catch(() => {});
         }
         update();
         dispose = locationState.subscribe(update);
         sheet.append(
-          node("h2", "Observer location"),
+          node("h2", "Location"),
           info,
           action("Change or refresh location", establish),
           action("Forget saved location", () => {
             locationState.clear();
           }),
-          node("h2", "Sky view"),
+          node("h2", "Display and sky overlays"),
           action("Sky overlays and units", layers),
         );
+        sheet.append(node("h2", "Compass and sensors"));
         if (sensorsActive()) sheet.append(action("Align compass", calibrate));
         else
           sheet.append(
@@ -526,6 +597,13 @@ export function setupCommunity(
               "Enable Sky View in Observe to adjust compass alignment.",
             ),
           );
+        sheet.append(
+          node("h2", "Privacy and information"),
+          link("Privacy and research methodology", "about"),
+        );
+        const credits = node("a", "Catalog and icon credits");
+        credits.href = "/sky-credits.txt";
+        sheet.append(credits);
       } else if (route === "admin") {
         head("Administration");
         type AdminView = {
@@ -638,7 +716,7 @@ export function setupCommunity(
         );
       } else if (route === "account") {
         head("Account");
-        sheet.append(action("Private drafts on this device", archive));
+
         notice.textContent = "Loading account…";
         const s = await getSession();
         notice.textContent = "";
@@ -646,8 +724,23 @@ export function setupCommunity(
           const username = node("input"),
             password = node("input"),
             form = node("form"),
-            sign = node("button", "Sign in with password"),
-            register = node("button", "Create observer account");
+            sign = node("button", "Sign in"),
+            register = node("button", "Create an account");
+          let creating = false;
+          register.type = "button";
+          sign.className = "primary";
+          register.className = "quiet";
+          register.onclick = () => {
+            creating = !creating;
+            sign.textContent = creating ? "Create account" : "Sign in";
+            register.textContent = creating
+              ? "Back to sign in"
+              : "Create an account";
+            password.autocomplete = creating
+              ? "new-password"
+              : "current-password";
+            username.focus();
+          };
           username.autocomplete = "username";
           username.required = true;
           password.autocomplete = "current-password";
@@ -657,7 +750,7 @@ export function setupCommunity(
           password.required = true;
           form.append(
             field("Username", username),
-            field("Password · at least 12 characters", password),
+            field("Password", password),
             sign,
             register,
           );
@@ -666,7 +759,7 @@ export function setupCommunity(
             sign.disabled = register.disabled = true;
             try {
               await api("session", {
-                action: event.submitter === register ? "register" : "login",
+                action: creating ? "register" : "login",
                 username: username.value,
                 password: password.value,
               });
@@ -678,17 +771,23 @@ export function setupCommunity(
               sign.disabled = register.disabled = false;
             }
           };
-          sheet.append(
-            node(
-              "p",
-              "Use a pseudonym and save your password in your password manager. Observer accounts can submit photographs for review.",
-            ),
+          password.placeholder = "12–128 characters";
+          const card = node("section");
+          card.className = "account-card";
+          card.innerHTML = icon("user");
+          card.append(
+            node("h2", "Welcome, observer."),
+            node("p", "Save and share your discoveries."),
             form,
           );
+          sheet.append(card, action("Private drafts on this device", archive));
         } else {
           sheet.append(
+            node("h2", "Observer profile"),
             node("p", (s.username ?? "Legacy account") + " · " + s.role),
             action("Sign out", () => post("session", { logout: true })),
+            node("h2", "Private observations"),
+            action("Private drafts on this device", archive),
           );
           const manage = node("details"),
             current = node("input"),
@@ -790,7 +889,7 @@ export function setupCommunity(
     if (notice.textContent) sheet.append(action("Retry connection", render));
     const footer = node("footer");
     footer.append(link("Privacy, guidelines and methodology", "about"));
-    sheet.append(footer);
+    if (route !== "settings" && route !== "about") sheet.append(footer);
   }
   window.addEventListener("hashchange", () => void render());
   void render();

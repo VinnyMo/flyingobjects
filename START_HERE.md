@@ -1,10 +1,10 @@
 # Flying Objects public alpha
 
-Alpha 3 starts with one location choice. Use the browser fix or enter coordinates manually. The menu opens Observe, Aircraft, Unidentified Flying Objects, Research, Account and Settings. Guests can browse and keep private drafts. Registration is needed for public submission.
+Alpha 4 opens with a location choice. Use the browser fix or choose a city. Advanced location settings accept coordinates and altitude. The menu opens Observe, Aircraft, Unidentified Flying Objects, Research, Account and Settings. Guests can browse and keep private drafts. Registration is needed for public submission.
 
 ## Activate this release
 
-Run in your own interactive VPS terminal. The first upgrade inventories accounts, verifies a private database backup and asks you to provision the single administrator. Existing HTTPS, FlyItalyADSB credentials, Nginx and systemd remain in use.
+Run in your own interactive VPS terminal. For an existing alpha 3 installation with its administrator configured, this presentation update uses the routine deployment path. Existing HTTPS, FlyItalyADSB credentials, Nginx and systemd remain in use.
 
 ```bash
 cd /home/maestro/flyingobjects
@@ -27,7 +27,7 @@ Run npm test, npm run lint, npm run build, /usr/bin/python3 -I test/image_alpha.
 
 ## Field acceptance
 
-1. On iPhone Safari open Observe, grant location and orientation, turn toward a known town and roll into landscape. Check the center constellation against a known sky reference. Under Sky overlays, switch miles to kilometers and reload.
+1. On iPhone Safari open Observe, grant location and orientation, turn toward a known town and roll into landscape. Check the center constellation against a known sky reference. Under Layers, switch miles to kilometers and reload.
 2. Deny camera permission once, then enable it. Verify capture, preview cropping, shutter behavior and camera shutdown in portrait and landscape.
 3. Save a private note and reload. Compare celestial objects. Download the original and confirm the saved image excludes overlays.
 4. Review the public preview for visible landmarks and private text. Use a consenting historical observation for production submission. Confirm administrator approval, public case details and filtered research totals. Verify the observer can withdraw their submitted copy.

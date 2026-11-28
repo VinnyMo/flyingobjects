@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.4
+
+- Replaced first-visit modal with a full-screen welcome and local city/state search. The shared header names the observing site, and a keyboard-accessible navigation drawer serves all routes.
+- Redesigned the sky, compass, town pointers and shutter controls. Small screens have a shorter landmark pointer and landscape has a side-positioned camera deck. Real photos and imported images retain the private review and consent workflow.
+- Updated regional aircraft summaries, archive case cards, research statistics, account forms, settings and camera sheets. The alpha 3 role and database schema are retained.
+- Added a read-only visual review across five viewports and documented the local GeoNames place index and MIT-licensed Feather icons.
+
 ## 0.9.0-alpha.3
 
 - Unified location onboarding, cached fixes, settings, local aircraft counts and navigation. Orientation and camera requests follow their own user actions.
