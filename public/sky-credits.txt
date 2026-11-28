@@ -1,0 +1,38 @@
+Flying Objects · Sky catalog credits
+
+Astronomy Engine 2.1.19, copyright 2019–2023 Don Cross, MIT.
+https://github.com/cosinekitty/astronomy
+Constellation region edges and interior label positions derived from its MIT-licensed
+B1875 region table. Boundaries follow the IAU constellation regions.
+    MIT License
+
+    Copyright (c) 2019-2023 Don Cross <cosinekitty@gmail.com>
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+Bright stars adapted from David Nash / Astronexus, HYG Database v4.0.
+https://github.com/astronexus/HYG-Database
+Selected visual magnitude <= 3.5, excluded the Sun, rounded J2000 coordinates,
+and retained magnitude and proper name. The adapted star data is distributed under
+Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+City bearings use Natural Earth 1:110m populated places (simple), public domain.
+https://www.naturalearthdata.com/about/terms-of-use/
+Coordinates rounded, names retained, entries sorted by source population.
