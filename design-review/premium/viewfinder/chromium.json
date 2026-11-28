@@ -1,0 +1,150 @@
+[
+  {
+    "delayMs": 0,
+    "method": "digital",
+    "first": [
+      0,
+      0,
+      440,
+      956
+    ],
+    "last": [
+      0,
+      0,
+      440,
+      956
+    ],
+    "readyMs": 219,
+    "frames": 14,
+    "maxEdgeErrorPx": 0,
+    "rail": {
+      "x": 382,
+      "y": 343.40625,
+      "width": 44,
+      "height": 216
+    },
+    "shutter": {
+      "x": 182,
+      "y": 858,
+      "width": 76,
+      "height": 76
+    },
+    "dragValues": [
+      2.5,
+      4,
+      1
+    ],
+    "pinchValue": 2
+  },
+  {
+    "delayMs": 250,
+    "method": "camera",
+    "first": [
+      0,
+      0,
+      440,
+      956
+    ],
+    "last": [
+      0,
+      0,
+      440,
+      956
+    ],
+    "readyMs": 338,
+    "frames": 22,
+    "maxEdgeErrorPx": 0,
+    "rail": {
+      "x": 382,
+      "y": 352.40625,
+      "width": 44,
+      "height": 216
+    },
+    "shutter": {
+      "x": 182,
+      "y": 858,
+      "width": 76,
+      "height": 76
+    },
+    "dragValues": [
+      2,
+      3,
+      1
+    ],
+    "pinchValue": 2
+  },
+  {
+    "delayMs": 1000,
+    "method": "digital",
+    "first": [
+      0,
+      0,
+      440,
+      956
+    ],
+    "last": [
+      0,
+      0,
+      956,
+      440
+    ],
+    "readyMs": 1088,
+    "frames": 67,
+    "maxEdgeErrorPx": 0,
+    "rail": {
+      "x": 898,
+      "y": 153.890625,
+      "width": 44,
+      "height": 110
+    },
+    "shutter": {
+      "x": 440,
+      "y": 342,
+      "width": 76,
+      "height": 76
+    },
+    "dragValues": [
+      2.5,
+      4,
+      1
+    ],
+    "pinchValue": 2
+  },
+  {
+    "delayMs": 3000,
+    "method": "camera",
+    "first": [
+      0,
+      0,
+      440,
+      956
+    ],
+    "last": [
+      0,
+      0,
+      440,
+      956
+    ],
+    "readyMs": 3093,
+    "frames": 187,
+    "maxEdgeErrorPx": 0,
+    "rail": {
+      "x": 382,
+      "y": 352.40625,
+      "width": 44,
+      "height": 216
+    },
+    "shutter": {
+      "x": 182,
+      "y": 858,
+      "width": 76,
+      "height": 76
+    },
+    "dragValues": [
+      2,
+      3,
+      1
+    ],
+    "pinchValue": 2
+  }
+]
