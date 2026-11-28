@@ -36,7 +36,7 @@ cd /home/maestro/flyingobjects
 sudo bash /home/maestro/flyingobjects/scripts/deploy.sh
 ```
 
-When the enabled virtual host already matches the generated configuration, routine releases skip the Nginx configuration dump, syntax test, reload and dedicated origin TLS probe. The release still checks the loopback backend, public build and public HTTPS health. Routine releases reuse the installed certificate and skip the renewal simulation. The active Certbot timer handles scheduled renewal. An interrupted initial renewal test resumes on the next deployment.
+When the enabled virtual host already matches the generated configuration, routine releases skip the Nginx configuration dump, syntax test, reload and dedicated origin TLS probe. The release still checks the loopback backend, public build and public HTTPS health. Static file lookups resolve the current release symlink on each request. Deployment verification requires an exact frontend byte match and reports both hashes on a persistent mismatch. Routine releases reuse the installed certificate and skip the renewal simulation. The active Certbot timer handles scheduled renewal. An interrupted initial renewal test resumes on the next deployment.
 
 The updater fast-forwards a clean main checkout from origin and validates it. Review changes from GitHub before executing the privileged script. The service points to one release through an atomically replaced symlink. Updates keep the current HTTPS virtual host active while checking the ACME path.
 

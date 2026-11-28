@@ -257,14 +257,26 @@ server {
         proxy_connect_timeout 2s;
         proxy_read_timeout 10s;
     }
-    location / { try_files \$uri \$uri/ =404; }
+    location / {
+        # Resolve the current release symlink on every static file lookup.
+        open_file_cache off;
+        try_files \$uri \$uri/ =404;
+    }
 }
 NGINX
 activate "$backup/https"
 verify_site() {
   local -a options=("$@")
-  fetch "${options[@]}" "https://$domain/?deployment=$probe" >"$backup/index-verified"
-  cmp -s "$backup/index-verified" "$release/dist/index.html" || die 'HTTPS served a different frontend build.'
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    fetch "${options[@]}" "https://$domain/?deployment=$probe-$attempt" >"$backup/index-verified"
+    if cmp -s "$backup/index-verified" "$release/dist/index.html"; then break; fi
+    if (( attempt == 5 )); then
+      sha256sum "$release/dist/index.html" "$backup/index-verified" >&2
+      die 'HTTPS served a different frontend build.'
+    fi
+    sleep 1
+  done
   fetch "${options[@]}" "https://$domain/api/health" >"$backup/health-verified"
   python3 - "$backup/health" "$backup/health-verified" <<'PYTHON'
 import json, sys
