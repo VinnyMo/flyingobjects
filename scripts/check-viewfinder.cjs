@@ -249,6 +249,10 @@ async function run(engine, binary, name) {
         pinchValue,
       });
       await p.getByLabel("Close camera").click();
+      await p.waitForFunction(() => {
+        const sky=document.querySelector("#sky");
+        return sky.width && sky.height && sky.getContext("2d").getImageData(8,8,1,1).data[3] === 255;
+      });
       await shot("closed");
     }
     await p.evaluate(() => (fixture.delay = 250));

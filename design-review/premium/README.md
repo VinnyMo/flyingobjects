@@ -19,6 +19,15 @@ Alpha 6 created its preview inside the main application after a module import, t
 
 The new shell is a fixed child of the body and enters its opening state in the same event handler as the tap. A decoded frame or a frame-ready fallback gates video visibility. Chromium and WebKit tests sample the shell on the tap and on successive animation frames; compare each edge to the visual viewport; and check visible video geometry, permission denial, cancellation, track termination and reopening. During the one-second scenario the viewport changes to landscape. Measurements use browser-provided synthetic cameras and include test-machine scheduling. A separate canvas-stream experiment intermittently produced no metadata in Linux WebKit. The app bounds playback and frame readiness together and offers retry/import on failure.
 
+| Delayed camera acquisition | Chromium time to ready | WebKit time to ready |
+| --- | --- | --- |
+| 0 ms | 172 ms | 480 ms |
+| 250 ms | 337 ms | 519 ms |
+| 1000 ms | 1112 ms | 1523 ms |
+| 3000 ms | 3083 ms | 3364 ms |
+
+The maximum viewport edge deviation was 0 CSS pixels across 599 samples. The shutter and zoom rail had disjoint touch targets in both orientations.
+
 | Evidence | Chromium | WebKit |
 | --- | --- | --- |
 | Raw timings, sampled frame counts, start and end rectangles, edge deviation and drag values | [JSON](viewfinder/chromium.json) | [JSON](viewfinder/webkit.json) |

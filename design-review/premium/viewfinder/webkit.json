@@ -14,8 +14,8 @@
       440,
       956
     ],
-    "readyMs": 1090,
-    "frames": 9,
+    "readyMs": 480,
+    "frames": 13,
     "maxEdgeErrorPx": 0,
     "rail": {
       "x": 382,
@@ -50,8 +50,8 @@
       440,
       956
     ],
-    "readyMs": 539,
-    "frames": 26,
+    "readyMs": 519,
+    "frames": 30,
     "maxEdgeErrorPx": 0,
     "rail": {
       "x": 382,
@@ -86,8 +86,8 @@
       956,
       440
     ],
-    "readyMs": 1294,
-    "frames": 63,
+    "readyMs": 1523,
+    "frames": 75,
     "maxEdgeErrorPx": 0,
     "rail": {
       "x": 898,
@@ -122,8 +122,8 @@
       440,
       956
     ],
-    "readyMs": 3362,
-    "frames": 188,
+    "readyMs": 3364,
+    "frames": 194,
     "maxEdgeErrorPx": 0,
     "rail": {
       "x": 382,

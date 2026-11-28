@@ -799,8 +799,9 @@ progress {
   position: absolute;
   inset: 0;
 }
+/* Preserve the sky backing store while the fixed viewfinder covers it. */
 main.photographing :is(.app-header, #hud, #sky, .compass) {
-  display: none;
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: no-preference) {
