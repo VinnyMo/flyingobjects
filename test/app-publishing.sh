@@ -25,7 +25,7 @@ cat > "$tmp/bin/curl" <<'MOCK'
 #!/bin/bash
 case "${!#}" in
   */api/alpha/research) [[ ! -e $TEST_BASE/fail ]] && echo '{"total":0}' ;;
-  */api/health*) echo '{"status":"ok"}' ;;
+  */api/health) echo '{"status":"ok"}' ;;
   *) cat "$TEST_BASE/current/dist/index.html" ;;
 esac
 MOCK

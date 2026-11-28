@@ -49,7 +49,7 @@ for attempt in 1 2 3 4 5; do
   (( attempt < 5 )) || die "Public frontend differs from the new build."
   sleep 1
 done
-curl -fsS --max-time 12 "$url/api/health?deployment=$testid" | cmp -s - "$release/health" || die "Public and local health responses differ."
+curl -fsS --max-time 12 -H "Cache-Control: no-cache" "$url/api/health" | cmp -s - "$release/health" || die "Public and local health responses differ."
 python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["status"] == "ok"' "$release/health"
 curl -fsS --max-time 12 "$url/api/alpha/research" | python3 -c 'import sys,json; assert isinstance(json.load(sys.stdin)["total"],int)'
 # Only discard a superseded disposable app build after the checks succeed.
