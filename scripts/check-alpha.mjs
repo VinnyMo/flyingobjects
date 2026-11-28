@@ -220,7 +220,9 @@ try {
   await reviewer.getByText("fixture_admin · admin").waitFor();
   await nav(reviewer, "Administration");
   await reviewer.getByRole("button", { name: "Generate invitation" }).click();
-  const code = (await reviewer.locator("#workspace output").innerText())
+  const issuedCode = reviewer.locator("#workspace output").filter({ hasText: "Copy this one-time code" });
+  await issuedCode.waitFor();
+  const code = (await issuedCode.innerText())
     .split(": ")
     .pop();
   await nav(desktop, "Account");
