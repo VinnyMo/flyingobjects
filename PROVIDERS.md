@@ -12,9 +12,9 @@ The provider permits a product backend to cache data for its own clients. Real-t
 
 ### Key acquisition and protected storage
 
-Choose **Free API key** on the API page, enter your email and choose the product-users audience. Follow the emailed link to reveal the key once. Opening a replacement link for the same email rotates the old key. A key is optional for this release, and saving one does not switch on a provider. [Registration](https://flyitalyadsb.com/data/api/)
+Choose **Free API key** on the API page, enter your email and choose the product-users audience. Follow the emailed link to reveal the key once. Opening a replacement link for the same email rotates the old key. A key enables the regional survey after service restart. [Registration](https://flyitalyadsb.com/data/api/)
 
-For future provider-backed releases the operator can prepare the protected systemd environment file on the VPS. Run these commands locally in your own administrator terminal. They preserve existing file contents.
+For the regional survey the operator can prepare the protected systemd environment file on the VPS. Run these commands locally in your own administrator terminal. They preserve existing file contents.
 
 ```sh
 sudo install -d -o root -g root -m 0700 /etc/flyingobjects
@@ -24,7 +24,7 @@ sudo chmod 0600 /etc/flyingobjects/backend.env
 sudoedit /etc/flyingobjects/backend.env
 ```
 
-In the editor, set `FLYITALY_API_KEY=<your key>`. Keep the value out of command arguments, browser-prefixed environment variables, screenshots, chat, and the Git checkout. systemd reads the environment file when starting the backend. The simulator ignores this variable.
+In the editor, set `FLYITALYADSB_API_KEY=<your key>`. Keep the value out of command arguments, browser-prefixed environment variables, screenshots, chat, and the Git checkout. systemd reads the environment file when starting the backend. The simulator ignores this variable.
 
 ## adsb.lol
 

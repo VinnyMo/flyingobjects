@@ -1,3 +1,4 @@
+import { regionalView } from "./regional";
 import "./style.css";
 import { enableSensors } from "./sensors";
 import {
@@ -393,6 +394,7 @@ function options() {
     content.append(button);
   }
   action("Nearby aircraft", () => list());
+  action("Regional traffic", () => { show("Regional traffic", "regional"); regionalView(content, panel); });
   action("Observer settings", settings);
   if (stop) action("Use manual view", () => { manual(); panel.close(); });
 }

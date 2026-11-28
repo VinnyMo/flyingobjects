@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added FlyItalyADSB regional traffic summaries, a six-region verification command, private quota accounting and an operator diagnostic report. Individual sky tracks continue to use the simulator.
+
 - Routine releases reuse the installed TLS certificate and skip Certbot renewal simulations. Initial certificate setup still tests unattended renewal and retries an interrupted check.
 
 - Simplified the sky controls. Phones show a single sensor activation action and desktop uses manual navigation. Secondary controls are in the hamburger menu.
