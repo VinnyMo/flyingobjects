@@ -1,0 +1,37 @@
+import {createServer} from 'node:http'
+import {pathToFileURL} from 'node:url'
+
+// Fictional directions and ranges only. The browser places this exhibit around its observer.
+const catalog = [
+  ['SKY 204','Airliner', 7,14,17500,360,95,400],
+  ['ARC 716','Turboprop',339,22,11500,240,272,-200],
+  ['FIN 083','Light aircraft',39,9,4500,115,35,0],
+  ['ORB 552','Airliner',176,43,32000,445,220,0],
+  ['ELM 319','Glider',275,7,2900,62,183,90],
+  ['JET 901','Business jet',90,91,38000,418,77,-600],
+]
+export function simulatedSnapshot(now, interval) {
+  const time = Math.floor(now / interval) * interval
+  return {source:'simulated', time, refreshMs:interval, tracks:catalog.map(([id,type,course,range,altitude,speed,heading,rate],i)=>({
+    id,type,course:course+2*Math.sin(time/140000+i),range,altitude,speed,heading,rate,ground:false
+  }))}
+}
+export function makeServer({refresh=10, provider=simulatedSnapshot}={}) {
+  const interval=Math.min(300,Math.max(2,Number(refresh)||10))*1000
+  let cache, expires=0
+  return createServer((req,res)=>{
+    res.setHeader('Cache-Control','no-store')
+    res.setHeader('Content-Type','application/json')
+    if(req.method!=='GET'){res.writeHead(405,{Allow:'GET'});return res.end('{}')}
+    if(req.url==='/api/health') return res.end('{"status":"ok","source":"simulated"}')
+    if(req.url!=='/api/sky'){res.writeHead(404);return res.end('{}')}
+    if(Date.now()>=expires){
+      try {cache=JSON.stringify(provider(Date.now(),interval));expires=Date.now()+interval}
+      catch {expires=Date.now()+interval}
+    }
+    if(!cache){res.writeHead(503);return res.end('{"source":"unavailable"}')}
+    res.end(cache)
+  })
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)
+  makeServer({refresh:process.env.REFRESH_SECONDS}).listen(Number(process.env.PORT||4763),'127.0.0.1')
