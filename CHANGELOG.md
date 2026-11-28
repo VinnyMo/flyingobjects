@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pivoted Virtual Sky to daylight astronomy and geographic observation. Added IAU regions, bright stars, solar-system bodies, geographic city labels, and six visibility controls. Retired the fictional-flight feed. Kept the FlyItalyADSB regional panel independent.
+
 - Made simulated flights opt-in. Opening the sky or enabling phone sensors now starts in compass mode.
 
 - App-only releases skip Nginx configuration validation and reload when the enabled virtual host matches. Public HTTPS build and health checks still run.

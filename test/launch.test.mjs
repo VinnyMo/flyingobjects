@@ -36,7 +36,7 @@ test("deployed entry point serves health through the current release symlink", a
       continue;
     }
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { status: "ok", source: "simulated" });
+    assert.deepEqual(await response.json(), { status: "ok", regionalProvider: "FlyItalyADSB" });
     return;
   }
   assert.fail("backend failed to become ready");

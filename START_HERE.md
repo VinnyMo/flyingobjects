@@ -14,11 +14,11 @@ Leave the backend running. In another terminal in the project directory run `npm
 
 ## iPhone acceptance check
 
-1. Open the HTTPS site in Safari in portrait. Confirm **Compass** appears and the horizon is visible. Choose **☰ → Start simulated demo**, then open **☰ → Simulated aircraft**, select a callsign and check distance and position age.
-2. Tap **Enable Sky View** and grant location and orientation. Check the accuracy and heading messages. If prompted, hold the phone flat to acquire magnetic north, then lift it upright.
-3. Face a landmark with a known true bearing. Enter the difference between its true bearing and the displayed bearing under **View options (☰) → Observer settings → True heading correction**. Turn 90°, look upward, and roll right. The horizon should move down when looking up and tilt up on the right when rolling right. Rotate to landscape and back.
-4. Choose **Use manual view** from the menu. Drag left/right and up/down. Enter a manual observer, then change latitude by five degrees to exercise the nearest-five fallback and below-horizon list. Reload to discard the observer settings.
-5. Deny each permission separately in Safari site settings. Confirm the displayed explanation and manual controls. Lock and unlock the phone, then verify the reported update age recovers. With the site open, interrupt connectivity for two refresh intervals and check the stale indicator. Restore connectivity and allow the retry interval to pass.
+1. Open in portrait. Confirm the observer shown is correct or enter a manual location. Explore with drag before granting permissions.
+2. Tap **Enable Sky View**. Check location and orientation feedback. Align with a known true bearing using **Observer settings** if needed.
+3. Turn, pitch upward, roll right, then rotate to landscape. Verify the sky and horizon follow continuously. Deny sensor access on a separate visit and confirm drag works.
+4. Toggle each layer under **Sky overlays**. In daylight, use a known city bearing or the Moon when visible as a reference. City distances describe the route along Earth's surface.
+5. Lock and unlock the phone. Check that the sky reflects the current time. Try the separate regional panel below.
 
 ## Regional traffic on iPhone
 

@@ -34,3 +34,18 @@ sudo -u flyingobjects /usr/bin/python3 /opt/flyingobjects/current/server/regiona
 ```
 
 The report reads only the service's private state. Cache and latency diagnostics are sampled at upstream completion; counters survive restarts. Raw responses, aircraft identifiers and visitor locations are never written by this adapter. No administrative HTTP endpoint is exposed.
+
+## Astronomy and geographic catalogs
+
+- Astronomy Engine 2.1.19 (Don Cross, MIT) supplies the ephemeris, precession/nutation rotations and the constellation region table. The B1875 boundary convention follows the IAU subdivision of the sky. Shipped geometry and interior label anchors are generated from the pinned package. [Astronomy Engine](https://github.com/cosinekitty/astronomy) · [Boundary definitions](https://pbarbier.com/constellations/boundaries.html)
+- HYG v4.0 (David Nash / Astronexus, CC BY-SA 4.0) supplies 291 stellar positions through visual magnitude 3.5, excluding the Sun. The bundled stars.json is an adapted catalog with the same license. [HYG data and license](https://github.com/astronexus/HYG-Database/tree/main/hyg/CURRENT)
+- Natural Earth 1:110m populated places supplies 243 city centers, rounded for display. The public-domain subset is local. GeoNames offers a much larger attribution-licensed gazetteer, which would be useful for a future place search. [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/) · [GeoNames download and terms](https://www.geonames.org/export/)
+- Stellarium offers sky-culture line figures and artwork with component-specific credits and licenses. This release uses IAU regions and bundles no Stellarium assets. [Stellarium sky cultures](https://github.com/Stellarium/stellarium-skycultures)
+
+The generator takes the upstream HYG v4.0 compressed CSV and Natural Earth's ne_110m_populated_places_simple GeoJSON as its two positional arguments after npm ci. It reads Astronomy Engine's pinned table from node_modules and writes the three small catalogs under src/catalog. Redistribute the [catalog notices](public/sky-credits.txt) with the build.
+
+## Historical research on the free tier
+
+FlyItalyADSB documents seven days of tracks retrievable by aircraft identifier and date. The separate historical overflight search by location and time starts on Starter. Today's trace can be live, so a completed-day review is a better fit. The free tier can support review of an already known candidate inside the lookback window. It does not provide a general historical location search for an unknown observation. This was a documentation review; no historical API calls or paid upgrades were made. [Tracks and overflights](https://flyitalyadsb.com/data/api/docs/history/)
+
+The terms allow product caching and publish data under CC BY-SA 4.0. The seven-day limit governs API retrieval. We found no specific retention period for a private per-case excerpt in the cited terms. Before introducing durable raw-data archives or public evidence extracts, settle the intended retention and sharing model with the provider, preserve attribution and derivative-data licensing, and account for coverage gaps. This release retains no historical aircraft archive. [Provider terms, sections 3, 5 and 6](https://flyitalyadsb.com/terms/)

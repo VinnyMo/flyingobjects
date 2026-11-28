@@ -21,8 +21,7 @@ main {
   position: relative;
   overflow: hidden;
 }
-canvas,
-#markers {
+canvas {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -113,35 +112,6 @@ small {
   inset: 8px;
   background: white;
   border-radius: 50%;
-}
-#markers {
-  pointer-events: none;
-}
-.marker {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  pointer-events: auto;
-  background: transparent;
-  border: 0;
-  color: #fff;
-  padding: 10px;
-  text-shadow: 0 1px 4px #173946;
-  font: 24px monospace;
-}
-.marker span {
-  position: absolute;
-  top: 80%;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #153541dc;
-  border-radius: 5px;
-  padding: 4px 6px;
-  font: 600 11px monospace;
-  white-space: nowrap;
-  text-shadow: none;
-}
-.marker.active {
-  color: #dffa9a;
 }
 #hud {
   bottom: max(18px, env(safe-area-inset-bottom));
@@ -266,3 +236,6 @@ dt {
 @media (max-height: 440px) {
   .compass { top: 8px; }
 }
+
+label input[type=checkbox] { width: auto; margin: 0 0.7em 0 0; }
+#feed { max-width: 32vw; text-align: center; }

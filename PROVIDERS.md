@@ -1,6 +1,6 @@
 # Aircraft data and device references
 
-Reviewed 27 November 2026. The Virtual Sky prototype uses fictional aircraft. Its simulated feed needs no credentials and consumes no provider quota.
+Reviewed 27 November 2026. The astronomical sky uses local catalogs and consumes no aircraft-provider quota.
 
 ## FlyItalyADSB
 
@@ -24,7 +24,7 @@ sudo chmod 0600 /etc/flyingobjects/backend.env
 sudoedit /etc/flyingobjects/backend.env
 ```
 
-In the editor, set `FLYITALYADSB_API_KEY=<your key>`. Keep the value out of command arguments, browser-prefixed environment variables, screenshots, chat, and the Git checkout. systemd reads the environment file when starting the backend. The simulator ignores this variable.
+In the editor, set `FLYITALYADSB_API_KEY=<your key>`. Keep the value out of command arguments, browser-prefixed environment variables, screenshots, chat, and the Git checkout. systemd reads the environment file when starting the backend. The astronomical overlays operate independently of this variable.
 
 ## adsb.lol
 
