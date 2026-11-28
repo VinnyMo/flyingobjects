@@ -205,6 +205,7 @@ probe=$(openssl rand -hex 24)
 issue_certificate() {
   local -a common=(--agree-tos --cert-name "$domain" -d "$domain")
   local hook='nginx -t && systemctl reload nginx'
+  touch "$base/.renewal-test-pending"
   if [[ $bootstrap == dns ]]; then
     echo "Certbot will ask for a temporary TXT record for _acme-challenge.$domain."
     touch "$base/.owns-lineage"
@@ -305,9 +306,13 @@ redirect=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{redirect_url}
 [[ $redirect == "https://$domain/" ]] || die 'Public redirect failed.'
 # An interrupted first deployment may already have a valid manually issued lineage.
 if grep -Eq '^[[:space:]]*authenticator[[:space:]]*=[[:space:]]*manual[[:space:]]*$' "$renew"; then
+  touch "$base/.renewal-test-pending"
   cp -p "$renew" "$backup/renewal-before-reconfigure.conf"
   certbot reconfigure --non-interactive --cert-name "$domain" --webroot -w "$challenge" \
     --preferred-challenges http-01 --deploy-hook 'nginx -t && systemctl reload nginx'
 fi
-certbot renew --dry-run --cert-name "$domain" --no-random-sleep-on-renew
-echo "Verified https://$domain/ and renewal. Backup: $backup"
+if [[ -f $base/.renewal-test-pending ]]; then
+  certbot renew --dry-run --cert-name "$domain" --no-random-sleep-on-renew
+  rm -- "$base/.renewal-test-pending"
+fi
+echo "Verified https://$domain/. Automatic certificate renewal is managed by certbot.timer. Backup: $backup"

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Routine releases reuse the installed TLS certificate and skip Certbot renewal simulations. Initial certificate setup still tests unattended renewal and retries an interrupted check.
+
 - Simplified the sky controls. Phones show a single sensor activation action and desktop uses manual navigation. Secondary controls are in the hamburger menu.
 
 - Wait for Nginx workers to serve the issued certificate after a reload, and report origin and public HTTPS checks separately.
