@@ -249,7 +249,15 @@ export function setupCommunity(
         );
         notice.textContent = "";
         if (data.total)
-          sheet.append(node("p", data.total + " published observations"));
+          sheet.append(
+            node(
+              "p",
+              data.total +
+                (data.total === 1
+                  ? " published observation"
+                  : " published observations"),
+            ),
+          );
         listing(sheet, data.rows);
         if (!data.rows.length) {
           const empty = node("section");
