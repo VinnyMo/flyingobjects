@@ -240,7 +240,12 @@ export function createObservationCapture(ui: Integration) {
     video.srcObject = null;
     controls.hidden = true;
     video.hidden = true;
-    if (live) ui.onCameraChange(false);
+    if (live || controls.classList.contains("opening")) {
+      controls.classList.remove("opening");
+      ui.onCameraChange(false);
+      if (document.querySelector("#hud")?.getClientRects().length)
+        document.getElementById("camera")?.focus();
+    }
   }
   video.hidden = true;
   window.addEventListener("pagehide", stopCamera);
@@ -248,8 +253,9 @@ export function createObservationCapture(ui: Integration) {
     if (document.hidden) stopCamera();
   });
   async function startCamera() {
-    if (stream) return;
+    if (stream || controls.classList.contains("opening")) return;
     if (!navigator.mediaDevices?.getUserMedia) {
+      photoOptions();
       error(
         Error(
           "Camera access requires HTTPS and a supported browser. You can import a JPEG or PNG.",
@@ -258,6 +264,12 @@ export function createObservationCapture(ui: Integration) {
       return;
     }
     const ticket = ++sequence;
+    ui.panel.close();
+    controls.hidden = false;
+    controls.classList.add("opening");
+    ui.onCameraChange(true);
+    ui.notify("");
+    close.focus();
     try {
       const live = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -292,14 +304,13 @@ export function createObservationCapture(ui: Integration) {
         { once: true },
       );
       zoom = cameraZoom(track, video, zoomHost);
-      ui.panel.close();
-      controls.hidden = false;
-      ui.onCameraChange(true);
+      controls.classList.remove("opening");
       shutter.focus();
       ui.notify("");
     } catch (e) {
       if (ticket !== sequence) return;
       stopCamera();
+      photoOptions();
       error(
         e instanceof DOMException && e.name === "NotAllowedError"
           ? "Camera permission denied. Allow camera in browser settings or import a JPEG or PNG."
@@ -444,9 +455,12 @@ export function createObservationCapture(ui: Integration) {
   importer.className = "camera-import";
   importer.setAttribute("aria-label", "Import photograph");
   importer.innerHTML = icon("image") + "Import";
-  controls.append(close, zoomHost, shutter, importer);
+  const opening = tag("p", "Opening camera…");
+  opening.className = "camera-opening";
+  opening.setAttribute("role", "status");
+  controls.append(close, opening, zoomHost, shutter, importer);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && stream) stopCamera();
+    if (e.key === "Escape" && !controls.hidden) stopCamera();
   });
   async function openArchive() {
     stopCamera();

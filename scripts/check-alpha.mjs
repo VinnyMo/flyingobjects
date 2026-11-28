@@ -78,6 +78,13 @@ try {
       "--use-fake-ui-for-media-stream",
     ],
   });
+  async function shot(p, name) {
+    if (process.env.DESIGN_SHOTS)
+      await p.screenshot({
+        path: join(process.env.DESIGN_SHOTS, name + ".jpg"),
+        quality: 72,
+      });
+  }
   async function nav(p, name) {
     await p.getByRole("button", { name: "Menu", exact: true }).click();
     await p
@@ -98,6 +105,7 @@ try {
   async function credentials(p, user, pw, create = false) {
     if (create)
       await p.getByRole("button", { name: "Create an account" }).click();
+    await shot(p, create ? "registration" : "sign-in");
     await p.getByLabel("Username", { exact: true }).fill(user);
     await p.getByLabel("Password", { exact: true }).fill(pw);
     await p
@@ -123,6 +131,7 @@ try {
     .getByRole("button", { name: "Use my location", exact: true })
     .click();
   await desktop.getByText(/Location access is off/).waitFor();
+  await shot(desktop, "permission-denied");
   await manual(desktop);
   await credentials(
     desktop,
@@ -131,6 +140,7 @@ try {
     true,
   );
   await desktop.getByText("field_observer · observer").waitFor();
+  await shot(desktop, "observer-account");
   const page = await browser.newPage({
     ...profile,
     permissions: ["geolocation"],
@@ -159,13 +169,14 @@ try {
     .getByRole("button", { name: "Use my location", exact: true })
     .click();
   await page.waitForFunction(() => !document.querySelector("#panel").open);
+  await shot(page, "manual");
   await page.reload();
   assert.equal(await page.locator("#panel").evaluate((d) => d.open), false);
   await nav(page, "Aircraft");
   await page.getByText("Live", { exact: true }).waitFor();
   assert.equal(await page.locator("#workspace select").count(), 0);
   await nav(page, "Observe");
-  await page.getByRole("button", { name: "Follow phone" }).click();
+  await page.getByRole("button", { name: "Motion" }).click();
   assert.equal(await page.locator("#panel").evaluate((d) => d.open), false);
   await page.evaluate(() =>
     window.dispatchEvent(
@@ -181,12 +192,16 @@ try {
     await page.evaluate(() => sessionStorage.getItem("fix-count")),
     "1",
   );
-  await page.getByRole("button", { name: "Photograph", exact: true }).click();
-  await page.getByRole("button", { name: "Use rear camera" }).click();
+  await shot(page, "motion");
+  await page.getByRole("button", { name: "Camera", exact: true }).click();
+  await shot(page, "photo-opening");
+  await page.getByRole("button", { name: "Capture observation" }).waitFor();
+  await shot(page, "photo-active");
   await page.getByRole("button", { name: "Capture observation" }).click();
   await page
     .getByLabel("Private description")
     .fill("Private synthetic field note");
+  await shot(page, "private-review");
   await page.getByRole("button", { name: "Save privately" }).click();
   await page.getByRole("button", { name: "Submit for review" }).click();
   await page
@@ -195,6 +210,7 @@ try {
   await page
     .getByLabel("Public description")
     .fill("Public synthetic observation.");
+  await shot(page, "submission-preview");
   await page.getByRole("button", { name: "Sign in to submit" }).click();
   await credentials(page, "field_observer", "synthetic-field-password");
   await page.getByLabel("Public description").waitFor();
@@ -223,6 +239,7 @@ try {
   await credentials(reviewer, "fixture_admin", "synthetic-operator-password");
   await reviewer.getByText("fixture_admin · admin").waitFor();
   await nav(reviewer, "Administration");
+  await shot(reviewer, "admin");
   await reviewer.getByRole("button", { name: "Generate invitation" }).click();
   const issuedCode = reviewer
     .locator("#workspace output")
@@ -247,6 +264,7 @@ try {
   await desktop
     .getByLabel("Review assessment")
     .fill("Synthetic acceptance fixture.");
+  await shot(desktop, "moderator");
   await desktop.getByText("Approve publication").click();
   await desktop.getByText("Save assessment").waitFor();
   await nav(reviewer, "Moderation");
@@ -265,11 +283,12 @@ try {
       return i.naturalWidth > 0;
     }),
   );
+  await shot(page, "case-details");
   await nav(desktop, "Observe");
+  await desktop.getByRole("button", { name: "Camera", exact: true }).click();
   await desktop
-    .getByRole("button", { name: "Photograph", exact: true })
+    .getByRole("button", { name: "Import photograph", exact: true })
     .click();
-  await desktop.getByText("Import a photograph", { exact: true }).click();
   const sample = await desktop.evaluate(
     () => document.createElement("canvas").toDataURL("image/png").split(",")[1],
   );
@@ -293,6 +312,13 @@ try {
   await desktop.route("**/api/alpha/research*", (r) => r.abort());
   await nav(desktop, "Research");
   await desktop.getByRole("button", { name: "Retry connection" }).waitFor();
+  await shot(desktop, "network-error");
+  await nav(page, "Account");
+  await page
+    .getByRole("button", { name: "Private drafts on this device" })
+    .click();
+  await page.locator("#content button.row").first().waitFor();
+  await shot(page, "private-archive");
   if (process.env.CHECK_WEBKIT === "1") {
     const safari = await webkit.launch({
       executablePath: process.env.WEBKIT_BINARY || undefined,
@@ -306,8 +332,7 @@ try {
       });
       await p.goto(origin);
       await manual(p);
-      await p.getByRole("button", { name: "Photograph", exact: true }).click();
-      await p.getByRole("button", { name: "Use rear camera" }).click();
+      await p.getByRole("button", { name: "Camera", exact: true }).click();
       await p
         .locator("#content")
         .getByText(/Camera permission denied/)

@@ -37,30 +37,13 @@
       <div class="compass">
         <strong id="heading"></strong><span id="sky-region"></span>
       </div>
-      <div class="reticle" aria-hidden="true"></div>
       <section id="hud" aria-label="Observation controls">
-        <span id="mode" hidden></span>
-        <div class="segments">
-          <button id="virtual" aria-pressed="true">Virtual sky</button
-          ><button id="camera" aria-pressed="false">Camera</button>
-        </div>
+        <button id="compass-help" hidden>Check compass</button>
         <div class="deck">
-          <button id="layers" data-icon="layers">Layers</button
-          ><button id="photo" class="shutter" aria-label="Photograph"></button
-          ><button
-            id="align"
-            data-icon="compass"
-            aria-label="Calibrate compass"
-          >
-            Calibrate</button
-          ><button
-            id="enable"
-            data-icon="smartphone"
-            aria-pressed="false"
-            aria-label="Follow phone"
-            hidden
-          >
-            <span id="follow-label">Follow phone</span>
+          <button id="layers" data-icon="layers">Layers</button>
+          <button id="camera" data-icon="camera">Camera</button>
+          <button id="enable" data-icon="compass" aria-pressed="false">
+            Motion
           </button>
         </div>
       </section>

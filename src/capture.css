@@ -167,5 +167,34 @@
   vertical-align: middle;
   margin: 0 8px;
 }
-.photo-stage .divider b{display:grid;place-items:center;transform:translateX(-50%);width:32px;height:32px;border-radius:50%;background:#101f30db;border:1px solid white}
-.photo-stage .wipe:focus-visible{opacity:.01}
+.photo-stage .divider b {
+  display: grid;
+  place-items: center;
+  transform: translateX(-50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #101f30db;
+  border: 1px solid white;
+}
+.photo-stage .wipe:focus-visible {
+  opacity: 0.01;
+}
+
+.camera-opening {
+  display: none;
+}
+.outside-controls.opening {
+  background: #0b141c;
+}
+.outside-controls.opening :is(.shutter, .zoom-controls) {
+  display: none;
+}
+.outside-controls.opening .camera-opening {
+  display: block;
+  position: absolute;
+  top: 46%;
+  width: 100%;
+  text-align: center;
+  color: var(--secondary);
+}

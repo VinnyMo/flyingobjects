@@ -27,7 +27,7 @@ async function run() {
         isMobile: width !== 1440,
         hasTouch: width !== 1440,
         geolocation: { latitude: 39.9612, longitude: -82.9988 },
-        permissions: ["geolocation"],
+        permissions: ["geolocation", "camera"],
         reducedMotion: "reduce",
       });
       const page = await ctx.newPage();
@@ -99,7 +99,10 @@ async function run() {
         await snap(name);
       }
       await page.evaluate(() => (location.hash = "observe"));
-      await page.locator("#photo").click();
+      await page.locator("#camera").click();
+      await page
+        .getByRole("button", { name: "Import photograph", exact: true })
+        .click();
       await page
         .locator("#content input[type=file]")
         .waitFor({ state: "attached" });
@@ -121,7 +124,11 @@ async function run() {
       const importRow = page
         .locator("#content summary")
         .filter({ hasText: "Import a photograph" });
-      if (await importRow.count()) await importRow.click();
+      if (
+        (await importRow.count()) &&
+        !(await page.locator("#content input[type=file]").isVisible())
+      )
+        await importRow.click();
       await page.locator("#content input[type=file]").setInputFiles({
         name: "fixture.png",
         mimeType: "image/png",
@@ -156,7 +163,9 @@ async function run() {
             ),
           );
           await page.waitForFunction(
-            () => document.querySelector("#mode").textContent === "Following phone",
+            () =>
+              document.querySelector("#enable").getAttribute("aria-pressed") ===
+              "true",
           );
           await snap("12-sensor-view");
         }

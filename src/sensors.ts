@@ -61,25 +61,30 @@ export function canReadPosePassively() {
     .DeviceOrientationEvent;
   return !!sensor && (permissionGranted || !sensor.requestPermission);
 }
+export type CompassReference =
+  "earth" | "magnetic" | "relative" | "needs-flat" | "uncertain";
+type SensorStatus =
+  "waiting" | "insecure" | "denied" | "unavailable" | "timeout" | "reading";
 export function enableSensors(
   onPose: (
     heading: number,
     pitch: number,
     roll: number,
     accuracy: number | null,
-    reference: string,
+    reference: CompassReference,
     observedAt: number,
   ) => void,
-  onStatus: (message: string) => void,
+  onStatus: (message: SensorStatus) => void,
 ): () => void {
   if (!window.isSecureContext) {
-    onStatus("Sensors require HTTPS. Manual controls are available.");
+    onStatus("insecure");
     return () => {};
   }
 
   let active = true;
-  let poseMessage = "Waiting for orientation…",
-    lastMessage = "";
+  let reference: CompassReference = "relative";
+  let poseMessage: SensorStatus = "waiting",
+    lastMessage: SensorStatus | undefined;
   let poseTimer: number | undefined;
   let lastReading: SafariReading | undefined,
     magneticOffset: number | undefined;
@@ -106,8 +111,7 @@ export function enableSensors(
     const pose = devicePose(event.alpha, event.beta, event.gamma, screenAngle);
     let heading = pose.heading;
     if (event.absolute || event.type === "deviceorientationabsolute") {
-      poseMessage =
-        "Earth-referenced orientation. Check alignment with true north.";
+      reference = "earth";
     } else if (event.webkitCompassHeading !== undefined) {
       const compass = event.webkitCompassHeading;
       const accuracy = event.webkitCompassAccuracy;
@@ -122,14 +126,15 @@ export function enableSensors(
         magneticOffset = wrap(compass + event.alpha);
       }
       heading = wrap(heading + (magneticOffset ?? 0));
-      poseMessage = !reliable
-        ? "Compass uncertain. Check manual alignment."
+      reference = !reliable
+        ? "uncertain"
         : magneticOffset === undefined
-          ? "Relative heading. Hold phone flat to acquire magnetic north."
-          : "Magnetic heading. Align with true north for bearings.";
+          ? "needs-flat"
+          : "magnetic";
     } else {
-      poseMessage = "Relative heading. Align with a known true bearing.";
+      reference = "relative";
     }
+    poseMessage = "reading";
     onPose(
       heading,
       pose.pitch,
@@ -137,7 +142,7 @@ export function enableSensors(
       event.webkitCompassAccuracy != null && event.webkitCompassAccuracy >= 0
         ? event.webkitCompassAccuracy
         : null,
-      poseMessage,
+      reference,
       observedAt,
     );
     announce();
@@ -157,7 +162,7 @@ export function enableSensors(
   function listen(permission: string) {
     if (!active) return;
     if (permission !== "granted") {
-      poseMessage = "Orientation denied. Drag to look around.";
+      poseMessage = "denied";
       announce();
       return;
     }
@@ -167,7 +172,7 @@ export function enableSensors(
     screen.orientation?.addEventListener("change", render);
     window.addEventListener("orientationchange", render);
     poseTimer = window.setTimeout(() => {
-      poseMessage = "No orientation readings. Drag to look around.";
+      poseMessage = "timeout";
       announce();
     }, 5000);
   }
@@ -180,7 +185,7 @@ export function enableSensors(
     else if (sensor?.requestPermission)
       void sensor.requestPermission(true).then(listen, () => listen("denied"));
     else if (sensor) listen("granted");
-    else poseMessage = "Orientation unavailable. Drag to look around.";
+    else poseMessage = "unavailable";
   } catch {
     listen("denied");
   }

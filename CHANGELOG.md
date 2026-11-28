@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.6
+
+- Observe has three labeled controls: Layers, Camera and Motion. Camera opens directly with an immediate, cancelable loading view and an import option.
+- Motion keeps its name when selected. A temporary hint introduces movement and a denial returns the visitor to drag navigation.
+- Settings includes illustrated Compass setup, reading-based guidance and optional advanced landmark alignment. New drafts record compact compass reference codes. Older drafts retain their original review behavior.
+- Chromium visual review includes five viewport sizes and private, public and reviewer journeys using disposable records. [Screenshots and design notes](design-review/POLISH.md)
+
 ## 0.9.0-alpha.5
 
 - Added direct guest camera access, a clear preview, device-aware zoom, digital pinch zoom and private shutter-composition review.

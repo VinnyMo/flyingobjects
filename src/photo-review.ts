@@ -16,7 +16,11 @@ export function usableDirection(
     o.source !== "device" ||
     ![o.heading, o.pitch, o.roll, o.timestamp].every(Number.isFinite) ||
     Math.abs(t - o.timestamp!) > 3000 ||
-    !/Earth-referenced|true north|true bearing/i.test(o.reference) ||
+    !(
+      o.reference === "earth" ||
+      o.reference === "landmark" ||
+      /Earth-referenced|true north|true bearing/i.test(o.reference)
+    ) ||
     (/relative|magnetic/i.test(o.reference) &&
       !o.reference.includes("User heading correction")) ||
     (o.accuracyDeg !== null && (o.accuracyDeg < 0 || o.accuracyDeg > 25))

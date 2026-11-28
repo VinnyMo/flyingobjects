@@ -1,6 +1,6 @@
 # Camera and location field guide
 
-**Open camera** is available on the welcome screen. In Observe use **Camera**. Either path needs only permission to use the camera. Close, import, capture, leaving Observe, or hiding the page releases the stream. Camera mode hides the sky and its controls. Returning to Virtual sky restores the previous layers. **Follow phone** controls exploration; calibration is optional under Settings.
+**Open camera** is available on the welcome screen. In Observe use **Camera**. Either path needs only permission to use the camera. Close, import, capture, leaving Observe, or hiding the page releases the stream. Camera mode hides the sky and its controls. Returning to Virtual sky restores the previous layers. **Motion** controls exploration; calibration is optional under Settings.
 
 ## Zoom and private review
 
@@ -18,11 +18,17 @@ Alpha 5 accepts an exploration fix up to 100 km uncertainty. An initial request 
 
 On iPhone check Settings → Privacy & Security → Location Services → Safari Websites, then Safari's page menu → Website Settings → Location. Approximate location is sufficient to explore. GPS can be slow indoors, and private browsing or cleared site data can limit persistence. [Apple Location Services](https://support.apple.com/en-us/102647) · [W3C geolocation errors and cached positions](https://www.w3.org/TR/geolocation/) · [W3C camera capability model](https://www.w3.org/TR/image-capture/)
 
+## Compass setup
+
+In Settings, open **Compass setup**. A fresh earth-referenced or magnetic reading can indicate readiness. Poor reported accuracy, a missing flat-phone reference and stale readings have separate guidance. Magnetic readings may still differ from true north. Advanced alignment accepts a known landmark bearing.
+
+Apple documents its compass heading as magnetic. Browser earth-referenced orientation events do not expose a separate magnetic/true selector. A local WMM2025 calculation is feasible: NOAA supplies public-domain model code, coefficients and test vectors through 2029. A blanket correction could rotate an already north-referenced view twice. Shipping a verified magnetic-only path would require model evaluation and device validation beyond this presentation release. No automatic offset is applied. [Apple compass heading](https://developer.apple.com/documentation/webkitjs/deviceorientationevent/1804777-webkitcompassheading) · [NOAA model, licensing and test vectors](https://www.ncei.noaa.gov/products/world-magnetic-model)
+
 ## Physical iPhone acceptance
 
 1. In a fresh Safari tab choose **Open camera** before choosing a location or signing in. Check the shutter, close and import controls around the screen insets in portrait and landscape. Close the camera and confirm the system camera indicator goes out.
 2. Allow approximate location with Precise Location off. Check the site label, Aircraft summary and Advanced location diagnostics. Deny location once, retry after restoring site permission, then choose a manual city. Background and reopen Safari after travel and check automatic sites refresh while manual sites remain selected.
-3. Tap **Follow phone**; rotate, switch it off, drag and re-enable it. Try optional compass calibration. Open Camera and return to Virtual sky to confirm the layer settings survive.
+3. Tap **Motion**; rotate, switch it off, drag and re-enable it. Try optional compass calibration. Open Camera and return to Virtual sky to confirm the layer settings survive.
 4. Pinch, use the zoom slider and tap a preset while photographing a stationary landmark. Compare the saved crop and the private original. Check the reported zoom method and that the next session opens at normal magnification.
 5. Check a known horizon or star field against annotations only if the device supplies the required geometry. Drag the divider and change layers. Verify landmarks in the photograph stay fixed. With missing heading or field of view, confirm the explanation appears and saving still works. Inspect the public preview without submitting a test case.
 

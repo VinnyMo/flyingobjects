@@ -176,7 +176,6 @@ export function setupCommunity(
   photo: () => void,
   calibrate: () => void,
   layers: () => void,
-  sensorsActive: () => boolean,
   resume: () => void,
 ) {
   const workspace = document.getElementById("workspace")!,
@@ -596,13 +595,7 @@ export function setupCommunity(
           node("h2", "Display and sky overlays"),
           action("Sky overlays and units", layers),
         );
-        sheet.append(node("h2", "Compass and sensors"));
-        if (sensorsActive())
-          sheet.append(action("Calibrate compass", calibrate));
-        else
-          sheet.append(
-            node("p", "Follow phone in Observe to adjust compass alignment."),
-          );
+        sheet.append(node("h2", "Motion"), action("Compass setup", calibrate));
         sheet.append(
           node("h2", "Privacy and information"),
           link("Privacy and research methodology", "about"),

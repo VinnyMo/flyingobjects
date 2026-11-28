@@ -38,3 +38,4 @@ jobs:
           curl --fail --retry 8 --retry-connrefused http://127.0.0.1:4789/ -o /dev/null
           node scripts/check-location.cjs http://127.0.0.1:4789
           node scripts/camera-review.cjs http://127.0.0.1:4789 check
+          node scripts/compass-review.cjs http://127.0.0.1:4789 "$RUNNER_TEMP/compass-review"

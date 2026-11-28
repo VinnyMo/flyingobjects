@@ -47,10 +47,10 @@ test("secure-context, missing sensor and explicit denial fallbacks", async (t) =
       status = message;
     });
   start()();
-  assert.match(status, /HTTPS/);
+  assert.equal(status, "insecure");
   win.isSecureContext = true;
   start()();
-  assert.match(status, /Orientation unavailable/);
+  assert.equal(status, "unavailable");
   let requested = false,
     cleared = false;
   win.DeviceOrientationEvent = {
@@ -72,7 +72,7 @@ test("secure-context, missing sensor and explicit denial fallbacks", async (t) =
   const stop = start();
   assert.ok(requested, "permission requested in calling gesture");
   await Promise.resolve();
-  assert.match(status, /Orientation denied/);
+  assert.equal(status, "denied");
   stop();
   assert.equal(cleared,false);
 });

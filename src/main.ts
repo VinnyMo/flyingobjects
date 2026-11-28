@@ -7,7 +7,11 @@ import { locationState, evidenceFix } from "./location";
 import type { CaptureSky } from "./capture";
 import { pendingDraft } from "./session";
 import "./style.css";
-import { enableSensors, canReadPosePassively } from "./sensors";
+import {
+  enableSensors,
+  canReadPosePassively,
+  type CompassReference,
+} from "./sensors";
 import { basis, project, rad, wrap } from "./sky";
 import type { Place } from "./sky";
 import {
@@ -39,6 +43,7 @@ let heading = 0,
     Math.PI,
   roll = 0,
   correction = 0,
+  aligned = false,
   stop: (() => void) | undefined;
 let panelType = "",
   frameId = 0;
@@ -82,9 +87,7 @@ const captureUI: Parameters<
             pitch: b,
             roll: c,
             accuracyDeg,
-            reference: correction
-              ? reference + " · User heading correction"
-              : reference,
+            reference: aligned ? "landmark" : reference,
             source: "device",
             timestamp: observedAt,
           };
@@ -94,12 +97,6 @@ const captureUI: Parameters<
     document.querySelector("main")!.classList.toggle("photographing", active);
     cancelAnimationFrame(frameId);
     if (!active) frameId = requestAnimationFrame(frame);
-    el("virtual").setAttribute("aria-pressed", String(!active));
-    el("camera").setAttribute("aria-pressed", String(active));
-    el("photo").setAttribute(
-      "aria-label",
-      active ? "Capture observation" : "Photograph",
-    );
     previousFrame = "";
   },
   skyAtCapture: () => ({
@@ -250,20 +247,23 @@ panel.addEventListener("close", () => {
 for (const item of document.querySelectorAll<HTMLElement>("[data-icon]"))
   item.insertAdjacentHTML("afterbegin", icon(item.dataset.icon!));
 navigation();
-const mobile = matchMedia("(pointer: coarse) and (hover: none)");
-el("enable").hidden = !mobile.matches;
-el("align").hidden = mobile.matches;
-
+let reference: CompassReference | undefined;
+let motionFailure = "";
+let toastTimer: number;
+function toast(message: string) {
+  clearTimeout(toastTimer);
+  el("notice").textContent = message;
+  toastTimer = window.setTimeout(() => {
+    if (el("notice").textContent === message) el("notice").textContent = "";
+  }, 4200);
+}
 function manual() {
   stop?.();
   stop = undefined;
   devicePose = null;
+  reference = undefined;
   el("enable").setAttribute("aria-pressed", "false");
-  el("enable").setAttribute("aria-label", "Follow phone");
-  el("follow-label").textContent = "Follow phone";
-  el("mode").textContent = "Manual view · Drag to explore";
-  el("enable").hidden = !mobile.matches;
-  el("align").hidden = mobile.matches;
+  el("compass-help").hidden = true;
   el("notice").textContent = "";
 }
 function showLocation() {
@@ -292,59 +292,77 @@ locationState.subscribe(() => {
   overlayTime = 0;
   showLocation();
 });
+function updateCompass() {
+  if (!panel.open || panelType !== "calibration") return;
+  const fresh = !!devicePose && Date.now() - sensorTime <= 3000;
+  const uncertain =
+    reference === "uncertain" || (devicePose?.accuracyDeg ?? 0) > 25;
+  const ready =
+    fresh &&
+    !uncertain &&
+    (aligned || reference === "earth" || reference === "magnetic");
+  const status = !stop
+    ? motionFailure || "Turn on Motion to check your compass."
+    : !fresh
+      ? "Waiting for a compass reading…"
+      : uncertain
+        ? "The compass reading is unsteady."
+        : ready
+          ? "Compass signal ready. Point your phone toward the sky."
+          : reference === "needs-flat"
+            ? "Hold your phone flat for a moment."
+            : "Your phone can sense movement. North is approximate.";
+  if (el("cal-status").textContent !== status)
+    el("cal-status").textContent = status;
+  el("cal-motion").hidden = !!stop;
+  el("cal-recovery").hidden = ready;
+  el("cal-reading").textContent = fresh ? Math.round(heading) + "°" : "—";
+}
+let compassRefresh: number;
+panel.addEventListener("close", () => window.clearInterval(compassRefresh));
 function calibrate() {
-  show("Calibrate compass", "calibration");
-  content.innerHTML =
-    '<p>Hold the phone flat and slowly turn until a heading appears. Then raise it and point straight toward a landmark with a known true bearing.</p><output id="cal-reading"></output><label>Landmark true bearing (degrees)<input id="cal-bearing" type="number" min="0" max="359.9" step="any" placeholder="0 for true north"></label><button id="cal-apply">Align to landmark</button> <button id="cal-skip">Continue without adjustment</button><p id="cal-status" role="status"></p>';
-  el("cal-skip").onclick = () => panel.close();
+  window.clearInterval(compassRefresh);
+  compassRefresh = window.setInterval(updateCompass, 1000);
+  show("Compass setup", "calibration");
+  content.innerHTML = `<p id="cal-status" role="status"></p>
+    <button id="cal-motion">Enable Motion</button>
+    <div id="cal-recovery"><p class="compass-step">${icon("smartphone")}Hold your phone flat for a moment.</p>
+    <p class="compass-step">${icon("compass")}Move away from magnets or large metal objects.</p>
+    <p class="compass-step">${icon("activity")}If the direction still seems off, gently move your phone in a figure eight.</p></div>
+    <details><summary>Advanced alignment</summary><p>Point toward a landmark whose true bearing you know.</p>
+    <p>Current bearing <output id="cal-reading"></output></p><label>Landmark bearing (degrees)<input id="cal-bearing" type="number" min="0" max="359.9" step="any"></label>
+    <button id="cal-apply">Align to landmark</button><p id="cal-error" role="status"></p></details>`;
+  updateCompass();
+  el("cal-motion").onclick = () => {
+    el("enable").click();
+    updateCompass();
+  };
   el("cal-apply").onclick = () => {
-    const input = el<HTMLInputElement>("cal-bearing"),
-      target = input.valueAsNumber;
+    const input = el<HTMLInputElement>("cal-bearing");
     if (
       !devicePose ||
       Date.now() - sensorTime > 3000 ||
-      !Number.isFinite(target) ||
+      !Number.isFinite(input.valueAsNumber) ||
       !input.validity.valid
     ) {
-      el("cal-status").textContent =
-        "Wait for a fresh sensor heading and enter the landmark bearing.";
+      el("cal-error").textContent =
+        "Turn on Motion, wait for a reading and enter a bearing.";
       return;
     }
-    correction = wrap(correction + target - heading + 180) - 180;
-    heading = target;
-    devicePose = {
-      ...devicePose,
-      heading,
-      reference: "User aligned to a known true bearing",
-    };
+    correction = wrap(correction + input.valueAsNumber - heading + 180) - 180;
+    aligned = true;
+    heading = input.valueAsNumber;
+    devicePose = { ...devicePose, heading, reference: "landmark" };
+    el("compass-help").hidden = true;
     panel.close();
-    el("notice").textContent = "Heading aligned to landmark.";
+    toast("Compass aligned.");
   };
 }
-el("photo").onclick = () =>
-  void getCamera().then((c) => (c.isActive() ? c.capture() : c.photoOptions()));
-el("camera").onclick = () => void getCamera().then((c) => c.startCamera());
-el("virtual").onclick = () => camera?.stopCamera();
-el("align").onclick = () => {
-  if (stop) {
-    calibrate();
-    return;
-  }
-  show("Compass alignment", "compass-help");
-  content.innerHTML = mobile.matches
-    ? "<p>Follow phone to align the compass to a landmark.</p>"
-    : "<p>Drag the sky or use the arrow keys to set your viewing direction.</p>";
-  if (mobile.matches) {
-    const b = document.createElement("button");
-    b.textContent = "Follow phone";
-    b.onclick = () => {
-      panel.close();
-      el("enable").click();
-    };
-    content.append(b);
-  }
-};
-
+el("compass-help").onclick = calibrate;
+el("camera").onclick = () =>
+  void getCamera().then((c) => {
+    if (["", "#observe"].includes(location.hash)) return c.startCamera();
+  });
 el("layers").onclick = overlaySettings;
 let followHintShown = false;
 try {
@@ -352,18 +370,26 @@ try {
 } catch {
   /* optional */
 }
+function showMotionHint() {
+  followHintShown = true;
+  toast("Move your phone to look around the sky.");
+  try {
+    localStorage.setItem("follow-hint", "1");
+  } catch {
+    /* optional */
+  }
+}
 el("enable").onclick = () => {
   if (stop) {
     manual();
     return;
   }
-  if (!mobile.matches) return;
+  motionFailure = "";
   el("enable").setAttribute("aria-pressed", "true");
-  el("enable").setAttribute("aria-label", "Following phone");
-  el("follow-label").textContent = "Following phone";
-  let failed = false;
   stop = enableSensors(
-    (a, b, c, accuracyDeg, reference, observedAt) => {
+    (a, b, c, accuracyDeg, reading, observedAt) => {
+      if (!followHintShown) showMotionHint();
+      reference = reading;
       heading = wrap(a + correction);
       pitch = b;
       roll = c;
@@ -373,52 +399,32 @@ el("enable").onclick = () => {
         pitch,
         roll,
         accuracyDeg,
-        reference: correction
-          ? reference +
-            " · User heading correction " +
-            Math.round(correction) +
-            "°"
-          : reference,
+        reference: aligned ? "landmark" : reading,
         source: "device",
       };
-      if (panel.open && panelType === "calibration")
-        el("cal-reading").textContent =
-          "Heading " +
-          Math.round(heading) +
-          "° · " +
-          reference +
-          (accuracyDeg === null ? "" : " · ±" + accuracyDeg + "°");
-      el("mode").textContent = "Following phone";
+      el("compass-help").hidden =
+        reading !== "uncertain" &&
+        (accuracyDeg ?? 0) <= 25 &&
+        (aligned || reading === "earth" || reading === "magnetic");
+      updateCompass();
     },
-    (s) => {
-      if (/denied|unavailable|no orientation readings/i.test(s)) {
-        failed = true;
-        queueMicrotask(() => {
-          if (failed) {
-            manual();
-            el("notice").textContent = s;
-          }
-        });
-      }
-      if (!outside && el("workspace").hidden)
-        el("notice").textContent = s.startsWith("Earth-referenced") ? "" : s;
-      if (panel.open && panelType === "calibration")
-        el("cal-status").textContent = s;
+    (status) => {
+      if (status === "waiting" || status === "reading") return;
+      queueMicrotask(() => {
+        manual();
+        const message =
+          status === "denied"
+            ? "Motion access is off. You can still drag to explore."
+            : "Motion is unavailable. You can still drag to explore.";
+        motionFailure = message;
+        toast(message);
+        updateCompass();
+        if (panel.open && panelType === "calibration")
+          el("cal-status").textContent = message;
+      });
     },
   );
-  if (!followHintShown) {
-    followHintShown = true;
-    el("notice").textContent = "Move your phone to explore the sky.";
-    try {
-      localStorage.setItem("follow-hint", "1");
-    } catch {
-      /* optional */
-    }
-  }
 };
-mobile.addEventListener("change", () => {
-  manual();
-});
 function overlaySettings() {
   show("Sky overlays", "overlays");
   content.replaceChildren();
@@ -553,7 +559,6 @@ function routeCommunity() {
         },
         calibrate,
         overlaySettings,
-        () => !!stop,
         () => {
           if (pendingDraft())
             void getCamera().then((c) => c.resumeSubmission());

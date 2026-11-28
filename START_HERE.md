@@ -1,6 +1,6 @@
 # Flying Objects public alpha
 
-Alpha 5 opens with location choices and direct camera access. Use the browser fix or choose a city. Advanced location settings accept coordinates and altitude. The menu opens Observe, Aircraft, Unidentified Flying Objects, Research, Account and Settings. Guests can browse and keep private drafts. Registration is needed for public submission.
+Alpha 6 opens with location choices and direct camera access. Use the browser fix or choose a city. Advanced location settings accept coordinates and altitude. The menu opens Observe, Aircraft, Unidentified Flying Objects, Research, Account and Settings. Guests can browse and keep private drafts. Registration is needed for public submission.
 
 ## Activate this release
 

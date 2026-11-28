@@ -97,8 +97,12 @@ const assert = require("node:assert/strict");
               }),
             ),
           );
-          await p.getByRole("button", { name: "Following phone" }).click();
-          await p.getByRole("button", { name: "Follow phone" }).click();
+          await p
+            .getByRole("button", { name: "Motion", pressed: true })
+            .click();
+          await p
+            .getByRole("button", { name: "Motion", pressed: false })
+            .click();
         }
         await p.locator("#camera").click();
       } else
@@ -271,9 +275,9 @@ const assert = require("node:assert/strict");
           });
           db.close();
         });
-        await p.locator("#photo").click();
+        await p.evaluate(() => (location.hash = "account"));
         await p
-          .getByRole("button", { name: "My private observations" })
+          .getByRole("button", { name: "Private drafts on this device" })
           .click();
         await p.locator("#content button.row").first().click();
         await p.getByText(/no recorded camera geometry/).waitFor();
