@@ -6,6 +6,7 @@ import type { Place } from "./sky";
 import {
   defaultLayers,
   drawOverlays,
+  loadTownCatalog,
   layerNames,
   skySnapshot,
 } from "./overlays";
@@ -25,6 +26,8 @@ let heading = 0,
   stop: (() => void) | undefined;
 let panelType = "",
   frameId = 0;
+let unit: "mi"|"km" = "mi";
+try { if(localStorage.getItem("distanceUnit")==="km") unit="km"; } catch { /* private browser */ }
 const layers = { ...defaultLayers };
 let overlayTime = 0,
   snapshot: ReturnType<typeof skySnapshot>;
@@ -112,7 +115,7 @@ function frame() {
     const p = project([Math.sin(a * rad), Math.cos(a * rad), 0], b, f, w, h);
     if (p) ctx.fillText(a % 45 === 0 ? compass(a) : "·", p.x, p.y - 6);
   }
-  drawOverlays(ctx, snapshot, b, f, w, h);
+  drawOverlays(ctx, snapshot, b, f, w, h, unit);
   el("heading").textContent =
     String(Math.round(wrap(heading)) % 360).padStart(3, "0") +
     "° " +
@@ -208,6 +211,11 @@ function overlaySettings() {
     label.append(input, layerNames[key]);
     content.append(label);
   }
+  const units=document.createElement("select"), label=document.createElement("label");
+  units.add(new Option("Statute miles","mi"));units.add(new Option("Kilometers","km"));units.value=unit;
+  label.append("Town distance units",units);content.append(label);
+  units.onchange=()=>{unit=units.value==="km"?"km":"mi"; overlayTime=0;
+    try { localStorage.setItem("distanceUnit",unit); } catch { /* optional preference */ }};
   const note = document.createElement("p");
   note.innerHTML =
     'Celestial positions include daylight. City labels indicate great-circle directions. Bright stars adapted from <a href="https://github.com/astronexus/HYG-Database">HYG</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). <a href="/sky-credits.txt">Catalog credits</a>';
@@ -275,3 +283,5 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) frameId = requestAnimationFrame(frame);
 });
 frameId = requestAnimationFrame(frame);
+
+void loadTownCatalog().then(()=>{overlayTime=0;}).catch(()=>{el("notice").textContent="Town catalog unavailable.";});
