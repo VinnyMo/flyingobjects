@@ -342,21 +342,21 @@ function settings() {
     el("notice").textContent = "Manual location applied.";
   };
 }
+const mobile = matchMedia("(pointer: coarse) and (hover: none)");
+el("enable").hidden = !mobile.matches;
+
 function manual() {
   stop?.();
   stop = undefined;
   roll = 0;
   el("mode").textContent = "Manual view · Drag to explore";
-  el("enable").textContent = "Enable Sky View";
+  el("enable").hidden = !mobile.matches;
   el("notice").textContent = "";
 }
 let anchored = false;
 el("enable").onclick = () => {
-  if (stop) {
-    manual();
-    return;
-  }
-  el("enable").textContent = "Use manual view";
+  if (!mobile.matches || stop) return;
+  el("enable").hidden = true;
   stop = enableSensors(
     (a, b, c) => {
       heading = wrap(a + correction);
@@ -378,8 +378,25 @@ el("enable").onclick = () => {
     },
   );
 };
-el("settings").onclick = settings;
-el("near").onclick = () => list();
+mobile.addEventListener("change", () => {
+  manual();
+  if (panel.open && panelType === "options") options();
+});
+function options() {
+  show("View options", "options");
+  content.replaceChildren();
+  function action(label: string, run: () => void) {
+    const button = document.createElement("button");
+    button.className = "row";
+    button.textContent = label;
+    button.onclick = run;
+    content.append(button);
+  }
+  action("Nearby aircraft", () => list());
+  action("Observer settings", settings);
+  if (stop) action("Use manual view", () => { manual(); panel.close(); });
+}
+el("menu").onclick = options;
 el("close").onclick = () => panel.close();
 let drag: { x: number; y: number } | undefined;
 canvas.onpointerdown = (e) => {

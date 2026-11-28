@@ -66,7 +66,6 @@ header {
 }
 #feed,
 .compass,
-#hud,
 dialog {
   background: #102832f0;
   border: 1px solid #ffffff35;
@@ -146,17 +145,13 @@ small {
 }
 #hud {
   bottom: max(18px, env(safe-area-inset-bottom));
-  left: 5%;
-  right: 5%;
-  max-width: 810px;
-  margin: auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 18px 22px;
-  border-radius: 18px;
-  gap: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
 }
+#mode { color: #fff; text-shadow: 0 1px 3px #173946; white-space: nowrap; }
+.tools { display: flex; align-items: center; gap: 8px; }
+#menu { pointer-events: auto; min-width: 44px; font-size: 20px; }
 h1,
 h2 {
   margin: 3px 0;
@@ -252,7 +247,7 @@ dt {
 #notice {
   position: absolute;
   left: 5%;
-  bottom: 170px;
+  bottom: max(76px, calc(env(safe-area-inset-bottom) + 56px));
   color: #fff;
   background: #17333eee;
   padding: 6px 10px;
@@ -264,29 +259,10 @@ dt {
 #notice:empty {
   display: none;
 }
-@media (max-width: 600px) {
-  #hud {
-    align-items: stretch;
-    flex-direction: column;
-    padding: 14px 16px;
-  }
-  .actions button {
-    flex: auto;
-  }
-  .brand {
-    font-size: 18px;
-  }
+@media (pointer: coarse) and (hover: none) {
+  #mode { display: none; }
+  .brand { font-size: 18px; }
 }
 @media (max-height: 440px) {
-  #hud {
-    flex-direction: row;
-    bottom: 4px;
-    padding: 7px 12px;
-  }
-  .compass {
-    top: 8px;
-  }
-  #notice {
-    bottom: 86px;
-  }
+  .compass { top: 8px; }
 }

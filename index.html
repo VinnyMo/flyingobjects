@@ -18,7 +18,10 @@
       ></canvas>
       <header>
         <div class="brand"><i aria-hidden="true">⌁</i> Flying Objects</div>
-        <span id="feed">Connecting</span>
+        <div class="tools">
+          <span id="feed">Connecting</span>
+          <button id="menu" aria-label="View options" aria-haspopup="dialog" aria-controls="panel">☰</button>
+        </div>
       </header>
       <div class="compass">
         <small>HEADING</small><strong id="heading">000° N</strong>
@@ -26,18 +29,10 @@
       <div class="reticle" aria-hidden="true"></div>
       <div id="markers"></div>
       <section id="hud">
-        <div>
-          <small>FIELD VIEW</small>
-          <h1>Virtual sky</h1>
-          <p id="mode">Manual view · Drag to explore</p>
-        </div>
-        <div class="actions">
-          <button id="enable">Enable Sky View</button
-          ><button id="settings" aria-label="Observer settings">Settings</button
-          ><button id="near">Aircraft</button>
-        </div>
+        <p id="mode">Manual view · Drag to explore</p>
+        <button id="enable" hidden>Enable Sky View</button>
       </section>
-      <dialog id="panel">
+      <dialog id="panel" aria-labelledby="title">
         <div class="sheet">
           <small>FLYING OBJECTS</small
           ><button id="close" aria-label="Close panel">×</button>
