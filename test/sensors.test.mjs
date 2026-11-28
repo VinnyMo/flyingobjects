@@ -54,3 +54,31 @@ test('secure-context, missing sensor and explicit denial fallbacks', async t => 
   stop()
   assert.ok(cleared)
 })
+
+test('location watch rejects stale and very coarse fixes, preserves unknown altitude', t => {
+  const fixes = [], messages = []
+  let deliver
+  const stubs = {
+    window: Object.assign(new EventTarget(), {isSecureContext: true, setTimeout, clearTimeout}),
+    navigator: {geolocation: {watchPosition(fn) { deliver = fn; return 4 }, clearWatch() {}}},
+    screen: {},
+  }
+  for (const [name, value] of Object.entries(stubs)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, {value, configurable: true})
+    t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name])
+  }
+  const stop = enableSensors(assert.fail, (...args) => fixes.push(args), message => messages.push(message))
+  try {
+    const coords = {latitude: 37, longitude: -113, altitude: null, accuracy: 80}
+    deliver({coords, timestamp: Date.now() - 61_000})
+    assert.match(messages.at(-1), /expired/)
+    deliver({coords: {...coords, accuracy: 5100}, timestamp: Date.now()})
+    assert.match(messages.at(-1), /too uncertain/)
+    deliver({coords, timestamp: Date.now()})
+    assert.deepEqual(fixes, [[37, -113, null]])
+    assert.match(messages.at(-1), /±80 m/)
+  } finally {
+    stop()
+  }
+})
