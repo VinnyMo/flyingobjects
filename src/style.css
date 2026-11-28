@@ -1,14 +1,20 @@
 :root {
-  --bg: #101f30;
-  --surface: #15283b;
-  --selected: #29485b;
-  --terrain: #38594b;
-  --text: #e1ebf4;
-  --secondary: #adc2d4;
-  --muted: #7791a5;
-  --border: #34475a;
+  --deep: #080d14;
+  --action: #e3ebf1;
+  --action-text: #14212e;
+  --scrim: rgb(10 18 25 / 84%);
+  --zenith: #143a60;
+  --horizon: #719ebf;
+  --bg: #0d141e;
+  --surface: #17212c;
+  --selected: #202c38;
+  --terrain: #263f38;
+  --text: #f1f3f6;
+  --secondary: #a0b1c0;
+  --muted: #8195a7;
+  --border: #293745;
   --amber: #d6b57a;
-  --success: #8ad6a8;
+  --success: #a6dac3;
   --xs: 4px;
   --sm: 8px;
   --md: 12px;
@@ -20,7 +26,7 @@
   --bottom: env(safe-area-inset-bottom, 0px);
   --header: calc(56px + var(--top));
   font:
-    16px/1.5 Inter,
+    16px/1.5 system-ui,
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
@@ -71,8 +77,8 @@ button:disabled {
   cursor: wait;
 }
 button.primary {
-  background: var(--text);
-  color: var(--bg);
+  background: var(--action);
+  color: var(--action-text);
 }
 button.quiet {
   background: transparent;
@@ -96,7 +102,7 @@ h3 {
 }
 h1 {
   font-size: clamp(32px, 4.4vw, 54px);
-  letter-spacing: -0.055em;
+  letter-spacing: -0.035em;
 }
 h2 {
   font-size: 21px;
@@ -197,7 +203,7 @@ time,
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #101f30f7;
+  background: #0d141ef7;
   border-bottom: 1px solid var(--border);
 }
 .brand {
@@ -254,7 +260,7 @@ time,
   gap: 8px;
   align-items: center;
   color: var(--text);
-  background: #101f30df;
+  background: #0d141edf;
   padding: 4px 12px;
   border-radius: 8px;
   white-space: nowrap;
@@ -278,34 +284,44 @@ time,
   gap: 8px;
 }
 .deck {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 68px 1fr;
   align-items: center;
-  padding: 5px 8px;
-  gap: 6px;
-  border-radius: 24px;
-  background: #102527f2;
-  box-shadow: 0 3px 16px #10252b38;
+  justify-items: center;
+  width: min(292px, 90vw);
+  min-height: 70px;
+  padding: 0 16px;
+  border-radius: 36px;
+  background: var(--scrim);
 }
 .deck button {
   display: grid;
   place-items: center;
-  gap: 3px;
-  width: 64px;
-  min-height: 52px;
-  padding: 5px;
-  border-radius: 16px;
-  color: var(--text);
+  gap: 1px;
+  width: 58px;
+  height: 56px;
+  padding: 4px;
+  border-radius: 50%;
   background: transparent;
+  color: var(--text);
   font-size: 12px;
-  line-height: 1.2;
 }
 .deck #camera {
-  background: var(--text);
-  color: var(--bg);
+  width: 64px;
+  height: 64px;
+  background: var(--action);
+  color: var(--action-text);
+}
+.deck #camera svg {
+  width: 25px;
+  height: 25px;
+}
+.deck [aria-busy="true"] {
+  outline: 1px dashed var(--secondary);
 }
 .deck #enable[aria-pressed="true"] {
   background: var(--selected);
-  color: var(--success, #8ad6a8);
+  color: var(--success, #a6dac3);
 }
 #compass-help {
   background: var(--bg);
@@ -327,7 +343,7 @@ time,
   background: var(--text);
   border: 3px solid #243c3c;
   outline: 2px solid var(--text);
-  box-shadow: 0 2px 8px #101f3060;
+  box-shadow: 0 2px 8px #0d141e60;
 }
 .shutter:focus-visible {
   outline: 3px solid var(--amber);
@@ -361,7 +377,7 @@ dialog::backdrop {
 }
 #drawer {
   margin: 0 0 0 auto;
-  width: min(368px, 92vw);
+  width: min(368px, 85vw);
   height: 100dvh;
   max-height: none;
   max-width: none;
@@ -603,20 +619,13 @@ dialog::backdrop {
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  #hud {
-    left: auto;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(8px, var(--bottom));
-    transform: none;
-    width: auto;
-    gap: 4px;
+  .deck {
+    width: 252px;
+    min-height: 60px;
   }
-  .deck button {
-    width: 48px;
-  }
-  .shutter {
-    width: 50px;
-    height: 50px;
+  .deck #camera {
+    width: 56px;
+    height: 56px;
   }
   .welcome .sheet {
     padding: 12px 24px;
@@ -663,7 +672,7 @@ dialog::backdrop {
 }
 .regional dd {
   font:
-    600 clamp(58px, 10vw, 84px)/1 Inter,
+    600 clamp(58px, 10vw, 84px)/1 system-ui,
     system-ui,
     sans-serif;
   letter-spacing: -0.065em;
@@ -709,7 +718,7 @@ dialog::backdrop {
 }
 .metrics strong {
   font:
-    600 clamp(32px, 6vw, 54px)/1.1 Inter,
+    600 clamp(32px, 6vw, 54px)/1.1 system-ui,
     system-ui,
     sans-serif;
   letter-spacing: -0.05em;
@@ -742,7 +751,7 @@ progress {
 }
 .case-card img {
   width: 100%;
-  height: 180px;
+  height: auto;
   object-fit: cover;
   border-radius: 8px;
 }
@@ -804,4 +813,129 @@ main.photographing :is(.app-header, #hud, #sky, .compass) {
   .deck button:active {
     transform: scale(0.96);
   }
+}
+
+.compass-guide {
+  display: block;
+  width: 128px;
+  height: 68px;
+  margin: 0 auto 12px;
+  color: var(--success);
+}
+.reading .app-header {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.archive-sheet[data-route="settings"] button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+}
+.archive-sheet[data-route="settings"] button::after {
+  content: "›";
+  float: right;
+  color: var(--muted);
+}
+.case-card .case-status::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  margin-right: 8px;
+}
+.archive-sheet .case-card img {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #drawer[open] {
+    animation: drawer-enter 185ms ease-out;
+  }
+  @keyframes drawer-enter {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: none;
+    }
+  }
+}
+
+#skip-location {
+  color: var(--muted);
+  font-size: 14px;
+}
+.welcome #quick-camera {
+  display: block;
+  margin: 8px auto 0;
+}
+.archive-sheet .case-card {
+  padding: 0 0 16px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+}
+.case-card > a {
+  font-size: 19px;
+  text-decoration: none;
+  color: var(--text);
+}
+.archive-sheet .case-card p {
+  margin: 0;
+  font-size: 14px;
+}
+.account-card {
+  padding: 8px 0;
+  background: transparent;
+}
+.regional {
+  padding: 16px 0;
+  background: transparent;
+}
+.metrics {
+  background: transparent;
+  padding: 12px 0 20px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.archive-sheet .empty {
+  background: transparent;
+  padding: 32px 12px;
+}
+.archive-sheet[data-route="settings"] h2 {
+  border: 0;
+  color: var(--secondary);
+  font-size: 17px;
+}
+#panel.photo-review #content > button.primary {
+  width: 100%;
+  min-height: 50px;
+}
+#panel.photo-review #content > button:not(.primary) {
+  background: transparent;
+  color: var(--secondary);
+}
+#enable[aria-pressed="true"] .icon {
+  stroke-width: 2.6;
+}
+
+#content .overlay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+.overlay-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
 }

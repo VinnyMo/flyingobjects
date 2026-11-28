@@ -1,15 +1,29 @@
-.outside-video {
+#viewfinder {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--deep);
+  isolation: isolate;
+  color: var(--text);
+}
+#viewfinder .outside-video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  max-width: none;
   object-fit: cover;
-  background: #070a0e;
   touch-action: none;
+  opacity: 1;
+  pointer-events: none;
+}
+#viewfinder:is([data-state="ready"], [data-state="capturing"]) video {
+  opacity: 1;
+  pointer-events: auto;
 }
 .outside-controls {
   position: absolute;
-  z-index: 5;
   inset: 0;
   pointer-events: none;
 }
@@ -23,69 +37,117 @@
 .zoom-controls {
   position: absolute;
 }
-.exit-camera {
-  top: max(12px, env(safe-area-inset-top));
-  left: max(16px, env(safe-area-inset-left));
-  background: #101f30df;
+.exit-camera,
+.camera-import {
+  left: calc(14px + env(safe-area-inset-left));
   display: grid;
   place-items: center;
+  background: var(--scrim);
+  color: var(--text);
+  padding: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
 }
-.outside-controls .shutter {
-  bottom: max(20px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+.exit-camera {
+  top: calc(12px + env(safe-area-inset-top));
 }
 .camera-import {
-  bottom: max(24px, env(safe-area-inset-bottom));
-  right: max(16px, env(safe-area-inset-right));
-  display: grid;
-  justify-items: center;
-  font-size: 12px;
-  background: #101f30df;
+  bottom: calc(36px + env(safe-area-inset-bottom));
 }
-.zoom-controls {
-  bottom: calc(max(20px, env(safe-area-inset-bottom)) + 78px);
+.outside-controls .shutter {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  background: #101f30df;
-  padding: 4px 12px;
-  border-radius: 12px;
-  width: min(210px, 82vw);
-  text-align: center;
+  background: #fff;
+  border: 4px solid #161b20;
+  outline: 3px solid #fff;
+}
+.zoom-controls {
+  right: calc(12px + env(safe-area-inset-right));
+  top: 47%;
+  transform: translateY(-50%);
+  width: 48px;
+  border-radius: 24px;
+  padding: 10px 0;
+  background: var(--scrim);
 }
 .zoom-controls label {
+  display: grid;
+  justify-items: center;
   margin: 0;
-  font-size: 13px;
+  gap: 4px;
 }
-.zoom-controls input {
+.zoom-controls span {
+  font: 600 14px/1.3 system-ui;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-controls input[type="range"] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  appearance: auto;
+  width: 44px;
+  height: clamp(108px, 25dvh, 216px);
+  min-height: 0;
   padding: 0;
   margin: 0;
-  min-height: 28px;
+  background: transparent;
+  accent-color: var(--action);
+  touch-action: none;
 }
-.zoom-controls button {
-  background: none;
-  padding: 2px 8px;
+.zoom-controls::after {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  color: var(--secondary);
 }
-.zoom-controls > div {
-  display: flex;
-  justify-content: space-around;
+.zoom-controls[data-method="digital"]::after {
+  content: "Digital";
 }
-@media (orientation: landscape) and (max-height: 520px) {
-  .zoom-controls {
-    left: auto;
-    right: max(12px, env(safe-area-inset-right));
-    transform: none;
-    bottom: 100px;
-    width: 168px;
+.camera-opening {
+  display: none;
+}
+#viewfinder[data-state="opening"] .camera-opening {
+  display: block;
+  position: absolute;
+  inset: 46% 0 auto;
+  text-align: center;
+}
+#viewfinder[data-state="opening"] :is(.shutter, .zoom-controls) {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #viewfinder video {
+    transition: opacity 120ms ease-out;
   }
-  .outside-controls .shutter {
-    right: max(60px, env(safe-area-inset-right));
-    left: auto;
-    transform: none;
+}
+#panel.photo-review {
+  width: min(740px, 100%);
+  max-height: 95dvh;
+}
+#panel.photo-review .sheet {
+  padding: 20px;
+}
+#panel.photo-review #title::after {
+  content: "Private";
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 12px;
+  color: var(--secondary);
+  font: 500 13px system-ui;
+}
+@media (max-width: 600px) {
+  #panel.photo-review {
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
   }
-  .camera-import {
-    left: max(16px, env(safe-area-inset-left));
-    right: auto;
+  #panel.photo-review .sheet {
+    padding: calc(16px + var(--top)) 16px calc(24px + var(--bottom));
   }
 }
 .photo-stage {
@@ -136,7 +198,7 @@
 .observation-photo {
   display: block;
   width: 100%;
-  max-height: 42dvh;
+  max-height: 58dvh;
   object-fit: contain;
   background: #0b1723;
   border-radius: 8px;
@@ -171,8 +233,8 @@
   display: grid;
   place-items: center;
   transform: translateX(-50%);
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: #101f30db;
   border: 1px solid white;
@@ -181,20 +243,7 @@
   opacity: 0.01;
 }
 
-.camera-opening {
-  display: none;
-}
-.outside-controls.opening {
-  background: #0b141c;
-}
-.outside-controls.opening :is(.shutter, .zoom-controls) {
-  display: none;
-}
-.outside-controls.opening .camera-opening {
-  display: block;
-  position: absolute;
-  top: 46%;
-  width: 100%;
-  text-align: center;
-  color: var(--secondary);
+/* An opaque sibling conceals the decoder without making the video itself invisible to WebKit. */
+#viewfinder[data-state="opening"] .outside-controls {
+  background: var(--deep);
 }

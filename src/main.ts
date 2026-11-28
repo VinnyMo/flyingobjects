@@ -4,7 +4,7 @@ import { locationView } from "./location-view";
 import { nearbyName } from "./places";
 import { icon } from "./icons";
 import { locationState, evidenceFix } from "./location";
-import type { CaptureSky } from "./capture";
+import { createObservationCapture, type CaptureSky } from "./capture";
 import { pendingDraft } from "./session";
 import "./style.css";
 import {
@@ -76,6 +76,7 @@ const captureUI: Parameters<
   },
   onCameraChange: (active) => {
     outside = active;
+    document.querySelector("main")!.inert = active;
     stopCameraPose?.();
     stopCameraPose = undefined;
     cameraPose = null;
@@ -112,23 +113,15 @@ const captureUI: Parameters<
           : null,
   }),
 };
-let camera:
-    ReturnType<typeof import("./capture").createObservationCapture> | undefined,
-  loadingCamera: Promise<NonNullable<typeof camera>> | undefined;
-function getCamera() {
-  return (loadingCamera ??= import("./capture")
-    .then((m) => (camera = m.createObservationCapture(captureUI)))
-    .catch((err) => {
-      loadingCamera = undefined;
-      throw err;
-    }));
-}
+// Construct the viewfinder before attaching the first Camera action.
+const camera = createObservationCapture(captureUI);
 const compass = (a: number) =>
   ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(wrap(a) / 45) % 8];
 function resize() {
   w = canvas.clientWidth;
   h = canvas.clientHeight;
   pixelRatio = Math.min(2, devicePixelRatio);
+  previousFrame = "";
   canvas.width = Math.round(w * pixelRatio);
   canvas.height = Math.round(h * pixelRatio);
 }
@@ -136,20 +129,30 @@ new ResizeObserver(resize).observe(canvas);
 let previousFrame = "",
   regionTime = 0,
   regionView = "";
+const theme = getComputedStyle(document.documentElement);
+const skyColors = {
+  zenith: theme.getPropertyValue("--zenith").trim(),
+  horizon: theme.getPropertyValue("--horizon").trim(),
+  terrain: theme.getPropertyValue("--terrain").trim(),
+};
 function frame() {
   if (outside || document.hidden || !el("workspace").hidden) return;
   if (!w || !h) resize();
   const now = Date.now();
-  if (!snapshot || Math.abs(now - overlayTime) >= 5000) {
+  if (
+    locationState.current &&
+    (!snapshot || Math.abs(now - overlayTime) >= 5000)
+  ) {
     snapshot = skySnapshot(place(), new Date(now), layers);
     overlayTime = now;
   }
   frameId = requestAnimationFrame(frame);
   const view = [heading, pitch, roll, w, h, pixelRatio, overlayTime].join("/");
   if (view !== regionView && now - regionTime >= 150) {
-    el("sky-region").textContent = layers.regions
-      ? (regionAt(place(), new Date(now), heading, pitch) ?? "")
-      : "";
+    el("sky-region").textContent =
+      locationState.current && layers.regions
+        ? (regionAt(place(), new Date(now), heading, pitch) ?? "")
+        : "";
     regionView = view;
     regionTime = now;
   }
@@ -169,8 +172,8 @@ function frame() {
     [0, h],
   ];
   const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, "#1B4770");
-  sky.addColorStop(0.7, "#85B6D6");
+  sky.addColorStop(0, skyColors.zenith);
+  sky.addColorStop(0.7, skyColors.horizon);
   ctx.fillStyle = sky;
   if (outside) ctx.clearRect(0, 0, w, h);
   else ctx.fillRect(0, 0, w, h);
@@ -190,7 +193,7 @@ function frame() {
     }
   }
   if (!outside && ground.length) {
-    ctx.fillStyle = "#38594B";
+    ctx.fillStyle = skyColors.terrain;
     ctx.beginPath();
     ground.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.closePath();
@@ -211,14 +214,16 @@ function frame() {
     const p = project([Math.sin(a * rad), Math.cos(a * rad), 0], b, f, w, h);
     if (p) ctx.fillText(a % 45 === 0 ? compass(a) : "·", p.x, p.y - 6);
   }
-  drawOverlays(ctx, snapshot, b, f, w, h, unit);
+  if (locationState.current && snapshot)
+    drawOverlays(ctx, snapshot, b, f, w, h, unit);
   el("heading").textContent =
     compass(heading) +
-    " · " +
+    " " +
     String(Math.round(wrap(heading)) % 360).padStart(3, "0") +
     "°";
 }
 function show(title: string, type: string) {
+  panel.classList.remove("photo-review");
   content.classList.remove("choosing");
   panel.classList.remove("welcome");
   panelType = type;
@@ -231,7 +236,7 @@ function settings(initial = false) {
     if (location.hash && location.hash !== "#observe")
       location.hash = "observe";
     panel.close();
-    void getCamera().then((c) => c.startCamera());
+    void camera.startCamera();
   });
 }
 panel.addEventListener("cancel", (e) => {
@@ -262,6 +267,7 @@ function manual() {
   stop = undefined;
   devicePose = null;
   reference = undefined;
+  el("enable").removeAttribute("aria-busy");
   el("enable").setAttribute("aria-pressed", "false");
   el("compass-help").hidden = true;
   el("notice").textContent = "";
@@ -270,7 +276,10 @@ function showLocation() {
   const v = locationState.current;
   const feed = el("feed");
   if (!v) {
-    feed.textContent = locationState.status + " · Set location";
+    feed.textContent =
+      locationState.status === "Location unavailable"
+        ? "Set your location"
+        : locationState.status + " · Set location";
     return;
   }
   void nearbyName(v)
@@ -301,17 +310,12 @@ function updateCompass() {
     fresh &&
     !uncertain &&
     (aligned || reference === "earth" || reference === "magnetic");
-  const status = !stop
-    ? motionFailure || "Turn on Motion to check your compass."
-    : !fresh
-      ? "Waiting for a compass reading…"
-      : uncertain
-        ? "The compass reading is unsteady."
-        : ready
-          ? "Compass signal ready. Point your phone toward the sky."
-          : reference === "needs-flat"
-            ? "Hold your phone flat for a moment."
-            : "Your phone can sense movement. North is approximate.";
+  const status =
+    !stop || !fresh
+      ? motionFailure || "Waiting for compass"
+      : uncertain || !ready
+        ? "Compass may be inaccurate"
+        : "Compass reading available";
   if (el("cal-status").textContent !== status)
     el("cal-status").textContent = status;
   el("cal-motion").hidden = !!stop;
@@ -324,14 +328,15 @@ function calibrate() {
   window.clearInterval(compassRefresh);
   compassRefresh = window.setInterval(updateCompass, 1000);
   show("Compass setup", "calibration");
-  content.innerHTML = `<p id="cal-status" role="status"></p>
+  content.innerHTML = `<svg class="compass-guide" viewBox="0 0 160 70" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M54 49l30-27q2-2 5-1l26 9q4 1 1 4L87 61q-2 2-5 1l-27-9q-4-1-1-4Z"/><path d="M45 46c-21-13-3-32 28-35m-7-4 8 4-6 6M119 44c14-7 18-15 11-21" stroke-linecap="round"/></svg><p id="cal-status" role="status"></p>
     <button id="cal-motion">Enable Motion</button>
-    <div id="cal-recovery"><p class="compass-step">${icon("smartphone")}Hold your phone flat for a moment.</p>
+    <div id="cal-recovery"><p class="compass-step">${icon("smartphone")}Hold your phone flat and slowly turn.</p>
     <p class="compass-step">${icon("compass")}Move away from magnets or large metal objects.</p>
     <p class="compass-step">${icon("activity")}If the direction still seems off, gently move your phone in a figure eight.</p></div>
-    <details><summary>Advanced alignment</summary><p>Point toward a landmark whose true bearing you know.</p>
+    <details><summary>Advanced alignment</summary><p>True bearing is a direction measured clockwise from geographic north. North is 0°, east is 90°, south is 180° and west is 270°. Point toward a landmark whose bearing you know.</p>
     <p>Current bearing <output id="cal-reading"></output></p><label>Landmark bearing (degrees)<input id="cal-bearing" type="number" min="0" max="359.9" step="any"></label>
-    <button id="cal-apply">Align to landmark</button><p id="cal-error" role="status"></p></details>`;
+    <button id="cal-apply">Align to landmark</button><p id="cal-error" role="status"></p></details><button id="cal-done" class="primary">Done</button> <button id="cal-skip" class="quiet">Skip</button>`;
+  el("cal-done").onclick = el("cal-skip").onclick = () => panel.close();
   updateCompass();
   el("cal-motion").onclick = () => {
     el("enable").click();
@@ -359,10 +364,7 @@ function calibrate() {
   };
 }
 el("compass-help").onclick = calibrate;
-el("camera").onclick = () =>
-  void getCamera().then((c) => {
-    if (["", "#observe"].includes(location.hash)) return c.startCamera();
-  });
+el("camera").onclick = () => void camera.startCamera();
 el("layers").onclick = overlaySettings;
 let followHintShown = false;
 try {
@@ -372,7 +374,7 @@ try {
 }
 function showMotionHint() {
   followHintShown = true;
-  toast("Move your phone to look around the sky.");
+  toast("Move your phone to look around.");
   try {
     localStorage.setItem("follow-hint", "1");
   } catch {
@@ -385,9 +387,11 @@ el("enable").onclick = () => {
     return;
   }
   motionFailure = "";
-  el("enable").setAttribute("aria-pressed", "true");
+  el("enable").setAttribute("aria-busy", "true");
   stop = enableSensors(
     (a, b, c, accuracyDeg, reading, observedAt) => {
+      el("enable").removeAttribute("aria-busy");
+      el("enable").setAttribute("aria-pressed", "true");
       if (!followHintShown) showMotionHint();
       reference = reading;
       heading = wrap(a + correction);
@@ -414,7 +418,7 @@ el("enable").onclick = () => {
         manual();
         const message =
           status === "denied"
-            ? "Motion access is off. You can still drag to explore."
+            ? "Motion access is off. You can still drag to look around."
             : "Motion is unavailable. You can still drag to explore.";
         motionFailure = message;
         toast(message);
@@ -437,7 +441,8 @@ function overlaySettings() {
       layers[key] = input.checked;
       overlayTime = 0;
     };
-    label.append(input, layerNames[key]);
+    label.className = "overlay-row";
+    label.append(layerNames[key], input);
     content.append(label);
   }
   const units = document.createElement("select"),
@@ -551,17 +556,16 @@ function routeCommunity() {
           el("notice").textContent = "";
           if (panel.open && panelType !== "location") panel.close();
         },
-        () => void getCamera().then((c) => c.openArchive()),
+        () => void camera.openArchive(),
         settings,
         () => {
           if (location.hash !== "#observe") location.hash = "observe";
-          setTimeout(() => void getCamera().then((c) => c.photoOptions()), 0);
+          setTimeout(() => camera.photoOptions(), 0);
         },
         calibrate,
         overlaySettings,
         () => {
-          if (pendingDraft())
-            void getCamera().then((c) => c.resumeSubmission());
+          if (pendingDraft()) void camera.resumeSubmission();
         },
       ),
     )

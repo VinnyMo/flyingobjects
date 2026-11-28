@@ -204,10 +204,7 @@ export function drawOverlays(
       x + width / 2 > w - 1 ||
       y < (hud ? 108 : 12) ||
       y > h - 12 ||
-      (hud &&
-        (h < 480 && w > h
-          ? x + width / 2 > w - 236 && y > h - 185
-          : Math.abs(x - w / 2) < 170 + width / 2 && y > h - 142)) ||
+      (hud && Math.abs(x - w / 2) < 158 + width / 2 && y > h - 132) ||
       labels.some(
         (l) =>
           Math.abs(x - l.x) < (width + l.width) / 2 + 6 &&

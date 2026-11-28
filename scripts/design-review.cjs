@@ -14,11 +14,12 @@ async function run() {
   });
   try {
     for (const [width, height] of [
+      [440, 956],
       [402, 874],
       [390, 844],
       [320, 568],
       [1440, 900],
-      [874, 402],
+      [956, 440],
     ]) {
       const dir = path.join(root, width + "x" + height);
       fs.mkdirSync(dir, { recursive: true });
@@ -72,7 +73,7 @@ async function run() {
       await page.goto(origin);
       await page.locator("#acquire").waitFor();
       await snap("01-first-visit");
-      const city = page.getByText("Choose a city instead", { exact: true });
+      const city = page.getByText("Choose a city", { exact: true });
       if (await city.count()) {
         await city.click();
         await page.getByLabel("City or state").fill("Columbus");
@@ -83,6 +84,9 @@ async function run() {
       await page.locator("#panel").waitFor({ state: "hidden" });
       await page.waitForTimeout(350);
       await snap("03-observe");
+      await page.reload();
+      await page.locator("#camera").waitFor();
+      await snap("03-returning");
       await page.locator("#menu").click();
       await snap("04-menu");
       await page.keyboard.press("Escape");
@@ -98,8 +102,14 @@ async function run() {
         await page.locator("#workspace h1").waitFor();
         await snap(name);
       }
+      await page.getByRole("button", { name: "Compass setup" }).click();
+      await snap("09-compass");
+      await page.locator("#close").click();
       await page.evaluate(() => (location.hash = "observe"));
       await page.locator("#camera").click();
+      await snap("10-opening");
+      await page.getByRole("button", { name: "Capture observation" }).waitFor();
+      await snap("10-camera");
       await page
         .getByRole("button", { name: "Import photograph", exact: true })
         .click();

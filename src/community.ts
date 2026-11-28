@@ -120,7 +120,7 @@ function listing(parent: HTMLElement, rows: Case[]) {
     }
     const identifier = node("small", "Case " + c.id.slice(0, 8));
     identifier.className = "case-id";
-    article.append(identifier);
+    if (c.visibility !== "published") article.append(identifier);
     article.append(
       caseLink(c),
       node(
@@ -129,11 +129,14 @@ function listing(parent: HTMLElement, rows: Case[]) {
           c.region +
           " · " +
           c.classification +
-          " · " +
-          c.visibility,
+          (c.visibility === "published" ? "" : " · " + c.visibility),
       ),
       node("p", c.description),
     );
+    if (c.visibility === "published") {
+      const status = article.querySelector("p");
+      status?.classList.add("case-status");
+    }
     parent.append(article);
   }
 }
@@ -219,7 +222,11 @@ export function setupCommunity(
           await fn();
         } catch (e) {
           notice.textContent =
-            e instanceof Error ? e.message : "Request failed.";
+            e instanceof TypeError
+              ? "Couldn’t connect. Try again."
+              : e instanceof Error
+                ? e.message
+                : "Please try again.";
         } finally {
           b.disabled = false;
         }
@@ -273,7 +280,7 @@ export function setupCommunity(
               "p",
               params.size
                 ? "Change your filters to search again."
-                : "Approved photographs and case files will appear here.",
+                : "Be among the first to document something unusual.",
             ),
           );
           sheet.append(empty);
@@ -324,9 +331,9 @@ export function setupCommunity(
         sheet.append(
           node("p", c.description),
           node("p", c.characteristics),
-          node("h2", "Assessment"),
+          node("h2", "What we know"),
           node("p", c.classification + " · Evidence quality: " + c.quality),
-          node("p", c.assessment || "No assessment recorded."),
+          node("p", c.assessment || "No assessment recorded yet."),
         );
         for (const e of c.explanations)
           sheet.append(node("p", e.category + " · " + e.note));
@@ -517,11 +524,8 @@ export function setupCommunity(
           empty.className = "empty";
           empty.innerHTML = icon("bar-chart-2");
           empty.append(
-            node("h2", "Awaiting published observations"),
-            node(
-              "p",
-              "Distributions and historical associations appear as cases are reviewed.",
-            ),
+            node("h2", "No research results yet"),
+            node("p", "Trends appear here once observations are published."),
           );
           sheet.append(empty);
         }
@@ -592,17 +596,17 @@ export function setupCommunity(
           action("Forget saved location", () => {
             locationState.clear();
           }),
-          node("h2", "Display and sky overlays"),
-          action("Sky overlays and units", layers),
+          node("h2", "Display"),
+          action("Sky layers and units", layers),
         );
-        sheet.append(node("h2", "Motion"), action("Compass setup", calibrate));
+        sheet.append(node("h2", "Compass"), action("Compass setup", calibrate));
         sheet.append(
-          node("h2", "Privacy and information"),
+          node("h2", "Privacy"),
           link("Privacy and research methodology", "about"),
         );
         const credits = node("a", "Catalog and icon credits");
         credits.href = "/sky-credits.txt";
-        sheet.append(credits);
+        sheet.append(node("h2", "About"), credits);
       } else if (route === "admin") {
         head("Administration");
         type AdminView = {
@@ -880,7 +884,7 @@ export function setupCommunity(
       if (!notice.isConnected) sheet.append(notice);
       notice.textContent =
         e instanceof TypeError
-          ? "Could not connect to the account or archive service. Check your connection and retry."
+          ? "Couldn’t connect. Try again."
           : e instanceof Error
             ? e.message
             : "Unable to load this page.";

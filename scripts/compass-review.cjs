@@ -41,7 +41,7 @@ const [origin, dir] = process.argv.slice(2);
     await p.locator("#enable").click();
     await p.locator("#enable[aria-pressed=false]").waitFor();
     await p
-      .getByText("Motion access is off. You can still drag to explore.", {
+      .getByText("Motion access is off. You can still drag to look around.", {
         exact: true,
       })
       .waitFor();
@@ -75,10 +75,8 @@ const [origin, dir] = process.argv.slice(2);
         }),
       ),
     );
-    await p
-      .getByText("Compass signal ready. Point your phone toward the sky.")
-      .waitFor();
-    await p.getByText("Waiting for a compass reading…").waitFor();
+    await p.getByText("Compass reading available").waitFor();
+    await p.getByText("Waiting for compass").waitFor();
     await p.locator("#close").click();
     await p.evaluate(() => (location.hash = "observe"));
     await p.locator("#camera").click();
@@ -91,7 +89,7 @@ const [origin, dir] = process.argv.slice(2);
       .getByRole("button", { name: "Capture observation", exact: true })
       .waitFor();
     await snap("camera-active");
-    await p.getByRole("button", { name: "2×", exact: true }).click();
+    await p.getByRole("slider", { name: "Zoom", exact: true }).fill("2");
     await snap("zoom");
     await p.getByLabel("Close camera").click();
     assert.equal(await p.locator("#sky").isVisible(), true);

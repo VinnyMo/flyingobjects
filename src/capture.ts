@@ -172,14 +172,54 @@ function publicBlock(utc: string) {
   ];
 }
 function errorMessage(e: unknown) {
+  if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message))
+    return "Couldn’t connect. Try again.";
   if (typeof e === "string") return e;
   return e instanceof Error
     ? e.message
     : "The operation could not be completed.";
 }
 
+// Keep decoding live behind the opaque opening surface; abort every pending callback on exit.
+function decodedFrame(video: HTMLVideoElement, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    let frame = 0,
+      raf = 0;
+    const finish = (error?: Error) => {
+      if (frame) video.cancelVideoFrameCallback(frame);
+      cancelAnimationFrame(raf);
+      clearTimeout(deadline);
+      signal.removeEventListener("abort", cancel);
+      if (error) reject(error);
+      else resolve();
+    };
+    const cancel = () => finish(new Error("Camera closed."));
+    const deadline = window.setTimeout(
+      () =>
+        finish(
+          new Error("No camera frame arrived. Try again or import a photo."),
+        ),
+      10000,
+    );
+    signal.addEventListener("abort", cancel, { once: true });
+    const fallback = () => {
+      if (video.videoWidth && video.videoHeight && video.readyState >= 2)
+        finish();
+      else raf = requestAnimationFrame(fallback);
+    };
+    if (typeof video.requestVideoFrameCallback === "function")
+      frame = video.requestVideoFrameCallback(() => finish());
+    else fallback();
+  });
+}
 /** Owns the camera stream, private browser archive and explicit moderated-submission UI. */
 export function createObservationCapture(ui: Integration) {
+  const shell = tag("section");
+  shell.id = "viewfinder";
+  shell.setAttribute("aria-label", "Camera");
+  shell.dataset.state = "closed";
+  shell.hidden = true;
+  let frameWait: AbortController | undefined;
   const video = tag("video");
   video.className = "outside-video";
   video.playsInline = true;
@@ -218,20 +258,28 @@ export function createObservationCapture(ui: Integration) {
     page++;
     revoke();
     status.textContent = "";
+    ui.panel.classList.remove("photo-review");
     ui.showPanel(title);
     ui.content.replaceChildren(status);
     return page;
   }
   ui.panel.addEventListener("close", () => {
     if (!ui.panel.open) {
+      ui.panel.classList.remove("photo-review");
+      if (shell.hidden) shell.dataset.state = "closed";
       page++;
       revoke();
     }
   });
-  ui.canvas.before(video);
-  ui.canvas.after(controls);
+  shell.append(video, controls);
+  document.body.append(shell);
   function stopCamera() {
     sequence++;
+    frameWait?.abort();
+    frameWait = undefined;
+    shell.dataset.state = "closed";
+    shell.hidden = true;
+    shutter.disabled = true;
     zoom?.stop();
     zoom = undefined;
     const live = stream;
@@ -255,6 +303,7 @@ export function createObservationCapture(ui: Integration) {
   async function startCamera() {
     if (stream || controls.classList.contains("opening")) return;
     if (!navigator.mediaDevices?.getUserMedia) {
+      shell.dataset.state = "error";
       photoOptions();
       error(
         Error(
@@ -265,6 +314,9 @@ export function createObservationCapture(ui: Integration) {
     }
     const ticket = ++sequence;
     ui.panel.close();
+    shell.dataset.state = "opening";
+    shell.hidden = false;
+    shutter.disabled = true;
     controls.hidden = false;
     controls.classList.add("opening");
     ui.onCameraChange(true);
@@ -289,9 +341,11 @@ export function createObservationCapture(ui: Integration) {
         throw Error("A rear-facing camera is unavailable.");
       }
       stream = live;
-      video.srcObject = live;
       video.hidden = false;
-      await video.play();
+      video.srcObject = live;
+      frameWait = new AbortController();
+      const signal = frameWait.signal;
+      await Promise.all([decodedFrame(video, signal), video.play()]);
       if (ticket !== sequence) return;
       track.addEventListener(
         "ended",
@@ -304,12 +358,15 @@ export function createObservationCapture(ui: Integration) {
         { once: true },
       );
       zoom = cameraZoom(track, video, zoomHost);
+      shell.dataset.state = "ready";
+      shutter.disabled = false;
       controls.classList.remove("opening");
       shutter.focus();
       ui.notify("");
     } catch (e) {
       if (ticket !== sequence) return;
       stopCamera();
+      shell.dataset.state = "error";
       photoOptions();
       error(
         e instanceof DOMException && e.name === "NotAllowedError"
@@ -319,7 +376,9 @@ export function createObservationCapture(ui: Integration) {
     }
   }
   async function capture() {
-    if (busy || !stream) return;
+    if (busy || !stream || shell.dataset.state !== "ready") return;
+    shell.dataset.state = "capturing";
+    shutter.disabled = true;
     busy = true;
     const ticket = sequence;
     try {
@@ -432,6 +491,10 @@ export function createObservationCapture(ui: Integration) {
       error(e);
     } finally {
       busy = false;
+      if (ticket === sequence && stream) {
+        shell.dataset.state = "ready";
+        shutter.disabled = false;
+      }
     }
   }
   const shutter = button("Capture observation", capture, error);
@@ -454,7 +517,7 @@ export function createObservationCapture(ui: Integration) {
   );
   importer.className = "camera-import";
   importer.setAttribute("aria-label", "Import photograph");
-  importer.innerHTML = icon("image") + "Import";
+  importer.innerHTML = icon("image");
   const opening = tag("p", "Opening camera…");
   opening.className = "camera-opening";
   opening.setAttribute("role", "status");
@@ -484,7 +547,9 @@ export function createObservationCapture(ui: Integration) {
     }
   }
   async function review(note: Observation) {
-    const ticket = begin("Observation review");
+    shell.dataset.state = "review";
+    const ticket = begin("Observation");
+    ui.panel.classList.add("photo-review");
     const blob = await getPhoto(note.id);
     if (ticket !== page) return;
     if (!blob) throw Error("The original photograph is unavailable.");
@@ -548,14 +613,18 @@ export function createObservationCapture(ui: Integration) {
         astro.append(
           tag(
             "p",
-            "Nearest catalog objects to the recorded view center at capture. Angular separation alone does not identify the subject.",
+            "Nearby in the recorded sky: " +
+              candidates.map((c) => c.name).join(", ") +
+              ". These are possible explanations.",
           ),
         );
         const list = tag("ul");
         for (const c of candidates)
           list.append(tag("li", c.name + " · " + c.degrees.toFixed(1) + "°"));
+        const angles = tag("details");
+        angles.append(tag("summary", "Angular distances"), list);
         astro.append(
-          list,
+          angles,
           tag(
             "p",
             "Historical aircraft review is manual. Record the source, time window and uncertainty in your assessment.",
@@ -690,7 +759,7 @@ export function createObservationCapture(ui: Integration) {
       astro,
     );
     const saveButton = button(
-      "Save privately",
+      "Save observation",
       async () => {
         if (state.value === "Draft") state.value = "Saved";
         await save();
@@ -704,7 +773,7 @@ export function createObservationCapture(ui: Integration) {
     );
     saveButton.className = "primary";
     const investigation = tag("details");
-    investigation.append(tag("summary", "Investigation notes"));
+    investigation.append(tag("summary", "Possible explanations"));
     for (const child of [
       traits.parentElement,
       state.parentElement,
@@ -725,7 +794,7 @@ export function createObservationCapture(ui: Integration) {
         tag("summary", "Add missing location context"),
         field("Location recalled later (private)", later),
       );
-      ui.content.append(group);
+      measurements?.append(group);
     }
     ui.content.append(saveButton);
     if (note.receipt)
@@ -767,6 +836,7 @@ export function createObservationCapture(ui: Integration) {
         error,
       ),
     );
+    if (measurements) ui.content.append(measurements);
   }
   function photoOptions() {
     const ticket = begin("Photograph an observation");

@@ -46,12 +46,12 @@ export function cameraZoom(
     updating = false;
   const input = document.createElement("input"),
     label = document.createElement("label"),
-    presets = document.createElement("div"),
     caption = document.createElement("span");
   input.type = "range";
   input.setAttribute("aria-label", "Zoom");
+  input.setAttribute("aria-orientation", "vertical");
   label.append(caption, input);
-  host.replaceChildren(label, presets);
+  host.replaceChildren(label);
   const bounds = () => range ?? { min: 1, max: 4, step: 0.05 };
   const quantize = (n: number) => {
     const { min, max, step } = bounds();
@@ -64,21 +64,12 @@ export function cameraZoom(
     input.max = String(max);
     input.step = step && step > 0 ? String(step) : "any";
     input.value = String(factor);
-    caption.textContent =
-      (range ? "Camera zoom" : "Digital zoom") +
-      " · " +
-      Number(factor.toFixed(2)) +
-      "×";
+    caption.textContent = Number(factor.toFixed(2)) + "×";
+    const method = range ? "Camera zoom" : "Digital zoom";
+    input.setAttribute("aria-valuetext", method + " · " + caption.textContent);
+    caption.title = method;
+    host.dataset.method = range ? "camera" : "digital";
     video.style.transform = range ? "" : "scale(" + factor + ")";
-  }
-  function buttons() {
-    presets.replaceChildren();
-    for (const n of new Set([quantize(1), quantize(2), quantize(4)])) {
-      const b = document.createElement("button");
-      b.textContent = n + "×";
-      b.onclick = () => void set(n);
-      presets.append(b);
-    }
   }
   async function set(n: number) {
     queued = quantize(n);
@@ -105,7 +96,7 @@ export function cameraZoom(
             if (!active) return;
             range = undefined;
             factor = 1;
-            buttons();
+            factor = quantize(value);
           }
         } else factor = value;
         if (active) paint();
@@ -115,7 +106,6 @@ export function cameraZoom(
     }
   }
   input.oninput = () => void set(input.valueAsNumber);
-  buttons();
   paint();
   void set(quantize(1));
   const points = new Map<number, PointerEvent>();

@@ -15,10 +15,10 @@ export function locationView(
       : "") +
     '<div class="location-actions"><p class="invitation">Explore the sky above you.</p><button id="acquire" class="primary">' +
     icon("map-pin") +
-    'Use my location</button><button id="picker" class="quiet">Choose a city instead</button><p id="loc-status" role="status"></p><section id="city-picker" hidden><label>City or state<input type="search" placeholder="Search cities and states" autocomplete="off"></label><div id="city-results" aria-live="polite"></div></section></div>' +
+    'Use my location</button><button id="picker" class="quiet">Choose a city</button><p id="loc-status" role="status"></p><section id="city-picker" hidden><label>City or state<input type="search" placeholder="Search cities and states" autocomplete="off"></label><div id="city-results" aria-live="polite"></div></section></div>' +
     '<details id="manual-location"><summary>Advanced location settings</summary><form><label>Latitude<input name="lat" type="number" required min="-90" max="90" step="any"></label><label>Longitude<input name="lon" type="number" required min="-180" max="180" step="any"></label><label>Altitude in meters (optional)<input name="alt" type="number" step="any"></label><button>Use this location</button></form></details>' +
     (initial
-      ? '<button class="quiet" id="quick-camera">Open camera</button><p class="welcome-foot">No account required to explore.</p>'
+      ? '<button class="quiet" id="skip-location">Continue without location</button><button class="quiet" id="quick-camera">Open camera</button><p class="welcome-foot">No account required to explore.</p>'
       : "");
   const $ = <T extends HTMLElement>(s: string) => content.querySelector<T>(s)!;
   const acquire = $<HTMLButtonElement>("#acquire"),
@@ -28,7 +28,7 @@ export function locationView(
     results = $("#city-results");
   $("#manual-location").hidden = initial;
   function openPicker() {
-    $("#manual-location").hidden = false;
+    $("#manual-location").hidden = initial;
     picker.hidden = false;
     content.classList.add("choosing");
     input.focus();
@@ -71,7 +71,10 @@ export function locationView(
       acquire.disabled = false;
     }
   };
-  if (initial) $("#quick-camera").onclick = openCamera;
+  if (initial) {
+    $("#quick-camera").onclick = openCamera;
+    $("#skip-location").onclick = done;
+  }
   const diagnostics = document.createElement("details");
   diagnostics.innerHTML = "<summary>Location diagnostics</summary><p></p>";
   const refresh = async () => {

@@ -7,7 +7,7 @@ const messages: Record<string, string> = {
   "key-missing": "Feed unavailable",
   "rate-limited": "Updates paused",
   "access-denied": "Feed unavailable",
-  unavailable: "Provider temporarily unavailable",
+  unavailable: "Aircraft data temporarily unavailable",
 };
 export function regionalView(content: HTMLElement, establish: () => void) {
   const status = document.createElement("p"),
@@ -68,7 +68,7 @@ export function regionalView(content: HTMLElement, establish: () => void) {
       if (Number.isFinite(data.snapshot)) {
         const number = document.createElement("dd"),
           title = document.createElement("dt");
-        title.textContent = "Airborne within 50 mi of the regional center";
+        title.textContent = "Reported airborne within 50 mi of the regional center";
         number.textContent = Number.isFinite(data.airborneWithin50Mi)
           ? String(data.airborneWithin50Mi)
           : "—";

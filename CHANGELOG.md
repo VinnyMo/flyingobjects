@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-alpha.7
+
+- Camera opens synchronously into a fixed viewport. The first decoded frame reveals the preview. Capture, close, cancellation and import reuse that surface.
+- A physically vertical zoom rail works with pinch and camera-controlled or digital magnification. The shutter stays centered in landscape.
+- Observe has a circular Camera dock, reading-driven Motion state, guided compass setup and a location-free entry. Photo review puts the private image and save action first. Archive, account, settings, regional counts and research share the darker shell.
+- [Viewport comparisons, camera sequence and measurements](design-review/premium/README.md).
 
 - The existing test domain can receive routine app updates without interactive sudo after a one-time owner setup. Publishing validates the build and public health and uses Git history for subsequent code reversions.
 

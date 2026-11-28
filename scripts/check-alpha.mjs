@@ -79,6 +79,37 @@ try {
     ],
   });
   async function shot(p, name) {
+    if (
+      process.env.DESIGN_SHOTS &&
+      [
+        "moderator",
+        "private-archive",
+        "case-details",
+        "observer-account",
+      ].includes(name)
+    ) {
+      const saved = p.viewportSize();
+      for (const [width, height] of [
+        [440, 956],
+        [402, 874],
+        [390, 844],
+        [320, 568],
+        [956, 440],
+        [1440, 900],
+      ]) {
+        await p.setViewportSize({ width, height });
+        await p.screenshot({
+          path: join(
+            process.env.DESIGN_SHOTS,
+            "..",
+            width + "x" + height,
+            name + ".jpg",
+          ),
+          quality: 72,
+        });
+      }
+      await p.setViewportSize(saved);
+    }
     if (process.env.DESIGN_SHOTS)
       await p.screenshot({
         path: join(process.env.DESIGN_SHOTS, name + ".jpg"),
@@ -95,7 +126,7 @@ try {
   async function manual(p) {
     const picker = p.getByLabel("City or state");
     if (!(await picker.isVisible()))
-      await p.getByRole("button", { name: "Choose a city instead" }).click();
+      await p.getByRole("button", { name: "Choose a city" }).click();
     await picker.fill("Columbus Ohio");
     await p
       .locator("#city-results")
@@ -202,7 +233,7 @@ try {
     .getByLabel("Private description")
     .fill("Private synthetic field note");
   await shot(page, "private-review");
-  await page.getByRole("button", { name: "Save privately" }).click();
+  await page.getByRole("button", { name: "Save observation" }).click();
   await page.getByRole("button", { name: "Submit for review" }).click();
   await page
     .getByLabel("Approximate observer region")
@@ -275,7 +306,7 @@ try {
     await page.locator(".metrics strong").first().textContent(),
     "1",
   );
-  await nav(page, "Unidentified Flying Objects");
+  await nav(page, "UFO Archive");
   await page.locator("article a").first().click();
   assert.ok(
     await page.locator("#workspace img").evaluate(async (i) => {

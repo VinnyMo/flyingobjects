@@ -222,7 +222,7 @@ function fix(high: boolean, fresh = false): Promise<ObserverLocation> {
                 ? "Location access is off. On iPhone, check Settings → Privacy & Security → Location Services → Safari Websites. In Safari, open the page menu → Website Settings → Location. You can also choose a city."
                 : error.code === 3
                   ? "Finding your location timed out. Try again near a window or choose a city."
-                  : "Your device could not get a position. Check Location Services, retry outdoors, or choose a city.",
+                  : "Couldn’t find your location. Check Location Services, retry outdoors, or choose a city.",
             ),
             { code: error.code },
           ),

@@ -37,7 +37,7 @@ const assert = require("node:assert/strict");
     await page
       .getByLabel("Private description")
       .fill("precise private observation");
-    await page.getByRole("button", { name: "Save privately" }).click();
+    await page.getByRole("button", { name: "Save observation" }).click();
     await page.getByText(/Saved privately on this device/).waitFor();
     assert.equal(await page.evaluate(() => window.cap.isActive()), false);
     await page.reload();
@@ -48,7 +48,7 @@ const assert = require("node:assert/strict");
       await page.getByLabel("Private description").inputValue(),
       "precise private observation",
     );
-    await page.getByText("Investigation notes", { exact: true }).click();
+    await page.getByText("Possible explanations", { exact: true }).click();
     await page
       .getByRole("button", { name: "Compare celestial objects" })
       .click();

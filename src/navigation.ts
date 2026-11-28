@@ -7,7 +7,7 @@ export function navigation() {
   for (const [route, label, glyph] of [
     ["observe", "Observe", "compass"],
     ["aircraft", "Aircraft", "navigation"],
-    ["cases", "Unidentified Flying Objects", "archive"],
+    ["cases", "UFO Archive", "archive"],
     ["research", "Research", "bar-chart-2"],
     ["account", "Account", "user"],
     ["settings", "Settings", "settings"],

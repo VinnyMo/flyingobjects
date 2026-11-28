@@ -115,11 +115,13 @@ const assert = require("node:assert/strict");
       if (candidate) {
         assert.equal(await p.locator("#sky").isVisible(), false);
         assert.equal(await p.locator(".app-header").isVisible(), false);
-        await p.getByRole("button", { name: "2×", exact: true }).click();
+        await p.getByRole("slider", { name: "Zoom", exact: true }).fill("2");
         await p
-          .getByText((hardware ? "Camera zoom" : "Digital zoom") + " · 2×", {
-            exact: true,
-          })
+          .locator(
+            'input[aria-valuetext="' +
+              (hardware ? "Camera zoom" : "Digital zoom") +
+              ' · 2×"]',
+          )
           .waitFor();
         if (annotated) {
           const cdp = await p.context().newCDPSession(p);
@@ -127,15 +129,15 @@ const assert = require("node:assert/strict");
             [
               "touchStart",
               [
-                { x: 260, y: 170 },
-                { x: 330, y: 170 },
+                { x: 130, y: 170 },
+                { x: 200, y: 170 },
               ],
             ],
             [
               "touchMove",
               [
+                { x: 100, y: 170 },
                 { x: 230, y: 170 },
-                { x: 360, y: 170 },
               ],
             ],
             ["touchEnd", []],
@@ -149,7 +151,7 @@ const assert = require("node:assert/strict");
             Number(await p.getByLabel("Zoom", { exact: true }).inputValue()) >
               2,
           );
-          await p.getByRole("button", { name: "2×", exact: true }).click();
+          await p.getByRole("slider", { name: "Zoom", exact: true }).fill("2");
           await p.evaluate(() =>
             window.dispatchEvent(
               new DeviceOrientationEvent("deviceorientationabsolute", {
@@ -252,7 +254,7 @@ const assert = require("node:assert/strict");
       if (candidate && hardware) {
         await p.getByRole("button", { name: "Close panel" }).click();
         await p.locator("#camera").click();
-        await p.getByText("Camera zoom · 1×", { exact: true }).waitFor();
+        await p.locator('input[aria-valuetext="Camera zoom · 1×"]').waitFor();
         await p.getByRole("button", { name: "Close camera" }).click();
         assert.equal(await p.evaluate(() => testTrack.readyState), "ended");
         await p.locator("#sky").waitFor();

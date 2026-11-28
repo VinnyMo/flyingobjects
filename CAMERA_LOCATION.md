@@ -2,9 +2,11 @@
 
 **Open camera** is available on the welcome screen. In Observe use **Camera**. Either path needs only permission to use the camera. Close, import, capture, leaving Observe, or hiding the page releases the stream. Camera mode hides the sky and its controls. Returning to Virtual sky restores the previous layers. **Motion** controls exploration; calibration is optional under Settings.
 
+The fixed viewfinder is created at startup. Its opening surface covers the available web viewport on the Camera tap, while permission, playback and the first decoded frame are pending. The close and import actions remain available. Safari retains control of its own browser chrome. [Frame measurements and screenshots](design-review/premium/README.md)
+
 ## Zoom and private review
 
-The app checks the active track's zoom range and reads back the applied setting. Buttons use supported steps. Safari and other browsers can expose different capabilities on the same phone. If zoom is unavailable or the track declines a setting, pinch, presets and the slider provide 1–4× digital magnification. Digital zoom enlarges the preview without adding detail. Automatic focus and exposure stay under camera control. Their reported modes, when available, are saved privately.
+The app checks the active track's zoom range and reads back the applied setting. The right-edge vertical slider uses supported steps. Slide up to increase magnification. Safari and other browsers can expose different capabilities on the same phone. If zoom is unavailable or the track declines a setting, pinch and the slider provide 1–4× digital magnification. Digital zoom enlarges the preview without adding detail. Automatic focus and exposure stay under camera control. Their reported modes, when available, are saved privately.
 
 Within the 10 MiB limit, still capture preserves the original photo. A browser without usable still capture saves the full camera frame. Private review uses the shutter-time preview frame and normalized crop, including the preview's cover fit and digital magnification. When the original still and preview frame are distinct, the archive stores both in a single transaction. Download private original retrieves the full original. Public submission presents a separate, sanitized full-image preview for consent. Removing a draft removes its preview frame too.
 
@@ -29,7 +31,7 @@ Apple documents its compass heading as magnetic. Browser earth-referenced orient
 1. In a fresh Safari tab choose **Open camera** before choosing a location or signing in. Check the shutter, close and import controls around the screen insets in portrait and landscape. Close the camera and confirm the system camera indicator goes out.
 2. Allow approximate location with Precise Location off. Check the site label, Aircraft summary and Advanced location diagnostics. Deny location once, retry after restoring site permission, then choose a manual city. Background and reopen Safari after travel and check automatic sites refresh while manual sites remain selected.
 3. Tap **Motion**; rotate, switch it off, drag and re-enable it. Try optional compass calibration. Open Camera and return to Virtual sky to confirm the layer settings survive.
-4. Pinch, use the zoom slider and tap a preset while photographing a stationary landmark. Compare the saved crop and the private original. Check the reported zoom method and that the next session opens at normal magnification.
+4. Pinch, drag the right-edge rail upward and downward while photographing a stationary landmark. Compare the saved crop and the private original. Check the reported zoom method and that the next session opens at normal magnification.
 5. Check a known horizon or star field against annotations only if the device supplies the required geometry. Drag the divider and change layers. Verify landmarks in the photograph stay fixed. With missing heading or field of view, confirm the explanation appears and saving still works. Inspect the public preview without submitting a test case.
 
 [Before screenshots](design-review/camera-before/) · [After screenshots](design-review/camera-after/)

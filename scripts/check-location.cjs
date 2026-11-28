@@ -90,7 +90,7 @@ const assert = require("node:assert/strict");
                 scenario === "timeout"
                   ? /timed out/
                   : scenario === "unavailable"
-                    ? /could not get a position/
+                    ? /find your location/
                     : /Safari Websites/,
             })
             .waitFor();
