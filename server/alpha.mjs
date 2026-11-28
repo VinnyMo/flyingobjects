@@ -1,3 +1,4 @@
+import { memberSession } from "./member.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync, statfsSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -165,9 +166,10 @@ export function alphaService({
             req.headers["x-flying-objects"] !== "1")
         )
           throw bad(403, "Same-origin confirmation required.");
-        const token = /(?:^|;\s*)__Host-fo_session=([A-Za-z0-9_-]{43})(?:;|$)/.exec(
-          req.headers.cookie || "",
-        )?.[1];
+        const token =
+          /(?:^|;\s*)__Host-fo_session=([A-Za-z0-9_-]{43})(?:;|$)/.exec(
+            req.headers.cookie || "",
+          )?.[1];
         const account = token
           ? db
               .prepare(
@@ -175,6 +177,8 @@ export function alphaService({
               )
               .get(digest(token), now)
           : null;
+        if (route === "session" && !write)
+          return reply({ role: account?.role || "guest" });
         if (route === "session" && write) {
           const input = await body(req, 2048);
           if (input.logout) {
@@ -188,9 +192,24 @@ export function alphaService({
             );
             return reply({ role: "guest" });
           }
-          if (!input.code) return reply({ role: account?.role || "guest" });
+          if (!input.code && !input.action)
+            return reply({ role: account?.role || "guest" });
           throttle("sign-in", 60, 60000, now);
-          const session = redeem(db, text(input.code, 128, true), now);
+          if (input.action === "register") {
+            if (account)
+              throw bad(409, "Sign out before creating another account.");
+            throttle("registration", 100, dayMs, now);
+          }
+          const session = input.action
+            ? await memberSession(
+                db,
+                {
+                  ...input,
+                  action: choice(input.action, ["register", "login"]),
+                },
+                now,
+              )
+            : redeem(db, text(input.code, 128, true), now);
           if (!session) throw bad(403, "Invalid or expired access code.");
           res.setHeader(
             "Set-Cookie",
@@ -249,6 +268,13 @@ export function alphaService({
             return;
           }
           if (match[2]) throw bad(404, "Unknown endpoint.");
+          if (account?.role === "admin") {
+            c.evidence = db
+              .prepare(
+                "SELECT method,region_check AS regionCheck,(SELECT count(*) FROM photo_evidence e JOIN cases ON cases.id=e.case_id WHERE e.hash=p.hash AND e.case_id!=p.case_id AND photo IS NOT NULL) AS duplicates FROM photo_evidence p WHERE case_id=?",
+              )
+              .get(c.id);
+          }
           delete c.owner;
           return reply({
             ...c,
@@ -267,7 +293,11 @@ export function alphaService({
             ),
           });
         }
-        if (!account) throw bad(401, "Sign in with an invitation.");
+        if (!account)
+          throw bad(
+            401,
+            "Sign in to your observer account or use an invitation.",
+          );
         if (route === "mine" && !write)
           return reply(
             db
@@ -293,6 +323,7 @@ export function alphaService({
           if (found) return reply(found);
           if (active >= 2) throw bad(429, "Photo processing is busy.");
           throttle("upload:" + account.id, 10, dayMs, now);
+          throttle("all-uploads", 150, dayMs, now);
           active++;
           try {
             const input = await body(req, Math.ceil(maxFile / 3) * 4 + 16384);
@@ -330,6 +361,18 @@ export function alphaService({
               throw bad(422, "Invalid image encoding.");
             const bytes = Buffer.from(input.photo, "base64");
             if (bytes.length > maxFile) throw bad(413, "Photo too large.");
+            const method = choice(p.method || "Unspecified", [
+              "Unspecified",
+              "Camera photograph",
+              "Camera frame",
+              "Imported photograph",
+            ]);
+            const check = choice(p.regionCheck || "Unavailable", [
+              "Unavailable",
+              "Consistent",
+              "Different",
+              "Near boundary",
+            ]);
             capacity(0);
             const sanitized = await processor(bytes);
             const result = transact(db, () => {
@@ -348,6 +391,12 @@ export function alphaService({
                 "Awaiting investigation",
                 "pending",
                 sanitized,
+              );
+              db.prepare("INSERT INTO photo_evidence VALUES(?,?,?,?)").run(
+                id,
+                method,
+                check,
+                digest(sanitized),
               );
               return { id, status: "pending" };
             });
@@ -415,6 +464,20 @@ export function alphaService({
             );
           if (action === "assess" && c.visibility !== "published")
             throw bad(409, "Assessment requires a public case.");
+          if (
+            action === "approve" &&
+            db
+              .prepare(
+                "SELECT region_check FROM photo_evidence WHERE case_id=?",
+              )
+              .get(c.id)?.region_check === "Different" &&
+            (input.reviewMismatch !== true ||
+              !text(input.assessment ?? "", 500).length)
+          )
+            throw bad(
+              409,
+              "Review and acknowledge the reported location discrepancy before approving.",
+            );
           const assessment = text(input.assessment ?? c.assessment, 500),
             quality = choice(input.quality ?? c.quality, qualities),
             state = choice(

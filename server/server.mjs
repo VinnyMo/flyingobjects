@@ -25,7 +25,7 @@ export function makeServer({
     }
     if (req.url === "/api/health")
       return res.end(
-        '{"status":"ok","version":"0.9.0-alpha.1","regionalProvider":"FlyItalyADSB"}',
+        '{"status":"ok","version":"0.9.0-alpha.2","regionalProvider":"FlyItalyADSB"}',
       );
     if (req.url.startsWith("/api/regions/")) {
       const report = await regional.region(

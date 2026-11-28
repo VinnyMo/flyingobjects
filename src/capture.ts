@@ -1,3 +1,5 @@
+import { photoLocation, validateStill } from "./photo-gps";
+import { regionCheck } from "./provenance";
 import "./capture.css";
 import regions from "../server/regions.json" with { type: "json" };
 import {
@@ -161,6 +163,7 @@ function publicBlock(utc: string) {
   ];
 }
 function errorMessage(e: unknown) {
+  if(typeof e==="string")return e;
   return e instanceof Error
     ? e.message
     : "The operation could not be completed.";
@@ -228,7 +231,7 @@ export function createObservationCapture(ui: Integration) {
   async function startCamera() {
     if (stream) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      ui.notify("Camera access requires HTTPS and a supported browser.");
+      error(Error("Camera access requires HTTPS and a supported browser. You can import a JPEG or PNG."));
       return;
     }
     const ticket = ++sequence;
@@ -272,9 +275,9 @@ export function createObservationCapture(ui: Integration) {
     } catch (e) {
       if (ticket !== sequence) return;
       stopCamera();
-      ui.notify(
+      error(
         e instanceof DOMException && e.name === "NotAllowedError"
-          ? "Camera permission denied. The sky view is available."
+          ? "Camera permission denied. Allow camera in browser settings or import a JPEG or PNG."
           : errorMessage(e),
       );
     }
@@ -547,6 +550,65 @@ export function createObservationCapture(ui: Integration) {
       ),
     );
   }
+  function photoOptions() {
+    const ticket = begin("Photograph an observation");
+    const file = tag("input");
+    file.type = "file";
+    file.accept = "image/jpeg,image/png";
+    const when = tag("input");
+    when.type = "datetime-local";
+    when.required = true;
+    ui.content.append(
+      button("Use rear camera", startCamera, error),
+      tag("h3", "Import a photograph"),
+      field("Original JPEG or PNG · up to 10 MiB", file),
+      field("Observation date and time (UTC)", when),
+      tag(
+        "p",
+        "Enter the original observation time in UTC. If the JPEG contains GPS coordinates, these stay private and can be checked against your selected U.S. state. Photo metadata can be edited.",
+      ),
+      button(
+        "Review imported photograph",
+        async () => {
+          const blob = file.files?.[0],
+            date = new Date(when.value + "Z");
+          if (
+            !blob ||
+            !["image/jpeg", "image/png"].includes(blob.type) ||
+            !blob.size ||
+            blob.size > MAX_PHOTO_BYTES
+          )
+            throw Error("Choose a JPEG or PNG up to 10 MiB.");
+          if (!Number.isFinite(date.getTime()) || date.getTime() > Date.now())
+            throw Error("Enter the observation time in UTC, in the past.");
+          await validateStill(blob);
+          const preview = await previewImage(blob);
+          const note: Observation = {
+            id: crypto.randomUUID(),
+            utc: date.toISOString(),
+            sky: { location: await photoLocation(blob), orientation: null },
+            camera: {
+              method: "Imported photograph",
+              width: preview.img.naturalWidth,
+              height: preview.img.naturalHeight,
+              fieldOfView: null,
+            },
+            constellation: null,
+            description: "",
+            characteristics: "",
+            assessment: "",
+            state: "Draft",
+          };
+          URL.revokeObjectURL(preview.url);
+          if (page !== ticket) return;
+          await createDraft(note, blob);
+          await review(note);
+        },
+        error,
+      ),
+      button("My private observations", openArchive, error),
+    );
+  }
   async function publication(note: Observation, original: Blob) {
     const ticket = begin("Public submission preview");
     const clean = await derivative(original);
@@ -602,6 +664,24 @@ export function createObservationCapture(ui: Integration) {
         consent,
       ),
     );
+    const evidence = tag("p");
+    let comparison = 0;
+    const updateEvidence = async () => {
+      const version = ++comparison;
+      const check = await regionCheck(note.sky.location, region.value).catch(
+        () => "Unavailable",
+      );
+      if (version === comparison)
+        evidence.textContent =
+          note.camera.method + " · Location consistency: " + check;
+    };
+    region.addEventListener("change", () => void updateEvidence());
+    void updateEvidence();
+    form.append(evidence);
+    const account = tag("a", "Create an observer account or sign in");
+    account.href = "#account";
+    account.onclick = () => ui.panel.close();
+    form.append(account);
     const publish = tag("button", "Submit for moderation");
     publish.type = "submit";
     publish.className = "primary";
@@ -624,7 +704,9 @@ export function createObservationCapture(ui: Integration) {
           sessionLabel.hidden = false;
           code.required = true;
           code.focus();
-          throw Error("An observer invitation is required to submit.");
+          throw Error(
+            "Sign in or create an observer account using the link above, then reopen this saved observation. You can also enter an invitation.",
+          );
         }
         code.value = "";
         if (!consent.checked) throw Error("Confirm the publication preview.");
@@ -635,6 +717,11 @@ export function createObservationCapture(ui: Integration) {
             consent: true,
             publication: {
               day,
+              method: note.camera.method,
+              regionCheck: await regionCheck(
+                note.sky.location,
+                region.value,
+              ).catch(() => "Unavailable"),
               region: region.value,
               constellation: note.constellation ?? "Unknown",
               description: desc.value.trim(),
@@ -662,6 +749,7 @@ export function createObservationCapture(ui: Integration) {
     };
   }
   return {
+    photoOptions,
     startCamera,
     stopCamera,
     capture,

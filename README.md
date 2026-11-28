@@ -4,7 +4,7 @@ Flying Objects is a mobile-first sky observation tool. Use the phone-controlled 
 
 On a phone, tap **Enable Sky View** and check the observer location in the header. Use **☰ → Observer settings** to enter a location or correct true heading. **☰ → Sky overlays** controls each layer and links the catalog credits. On desktop, drag or focus the sky and use the arrow keys.
 
-**Aircraft** opens the separate FlyItalyADSB regional summary. **Observe → ☰ → Open rear camera** captures a private photograph for local celestial investigation. With an invitation, observers can submit a reviewed copy. **Unidentified Flying Objects** lists moderator-approved cases. **Research** summarizes those cases and their historical associations. The production hostname is flyingobjects.vincentmossman.com.
+**Aircraft** opens the separate FlyItalyADSB regional summary. **Observe → Photograph → Use rear camera** captures a private photograph for local celestial investigation. Observers can also import a JPEG or PNG and submit a reviewed copy with an observer account. **Unidentified Flying Objects** lists moderator-approved cases. **Research** summarizes those cases and their historical associations. The production hostname is flyingobjects.vincentmossman.com.
 
 - [Run the app and test an iPhone](START_HERE.md)
 - [Geometry, rendering and service design](ARCHITECTURE.md)

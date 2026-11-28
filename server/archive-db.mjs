@@ -31,6 +31,9 @@ export function openArchive(directory) {
     CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY,role TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS invites(hash TEXT PRIMARY KEY,role TEXT NOT NULL,expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS returning_invites(hash TEXT PRIMARY KEY REFERENCES invites(hash) ON DELETE CASCADE,account TEXT REFERENCES accounts(id));
+    CREATE TABLE IF NOT EXISTS members(username TEXT PRIMARY KEY,account TEXT UNIQUE REFERENCES accounts,salt BLOB NOT NULL,hash BLOB NOT NULL);
+    CREATE TABLE IF NOT EXISTS photo_evidence(case_id TEXT PRIMARY KEY REFERENCES cases,method TEXT NOT NULL,region_check TEXT NOT NULL,hash TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS photo_hash ON photo_evidence(hash);
     CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY,account TEXT REFERENCES accounts,expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS cases(id TEXT PRIMARY KEY,owner TEXT REFERENCES accounts,nonce TEXT,
       created INTEGER NOT NULL,day TEXT NOT NULL,block TEXT NOT NULL,region TEXT NOT NULL, constellation TEXT NOT NULL,

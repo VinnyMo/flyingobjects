@@ -49,7 +49,15 @@ try {
   backend = makeServer({
     alpha,
     regional: {
-      region() {
+      region(id) {
+        if (id === "cell-260-194")
+          return {
+            status: "live",
+            snapshot: now / 1000,
+            airborneWithin50Mi: 5,
+            validPositions: 6,
+            records: 6,
+          };
         throw Error("Unexpected upstream survey");
       },
     },
@@ -70,7 +78,39 @@ try {
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(DeviceOrientationEvent, "requestPermission", {
+      configurable: true,
+      value: async () => "granted",
+    });
+  });
   await page.goto(origin);
+  await page.getByRole("button", { name: "Enable Sky View" }).click();
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new DeviceOrientationEvent("deviceorientation", {
+        alpha: 0,
+        beta: 90,
+        gamma: 0,
+        absolute: true,
+      }),
+    ),
+  );
+  await page.getByLabel("Landmark true bearing").fill("45");
+  await page.getByRole("button", { name: "Align to landmark" }).click();
+  await page
+    .waitForFunction(
+      () => !document.querySelector("#panel").open,
+      {},
+      { timeout: 4000 },
+    )
+    .catch(async (e) => {
+      throw Error(
+        "Calibration did not complete: " +
+          (await page.locator("#content").innerText()),
+        { cause: e },
+      );
+    });
   await page.getByRole("button", { name: "View options" }).click();
   await page.getByRole("button", { name: "Sky overlays" }).click();
   const units = page.getByLabel("Town distance units");
@@ -130,9 +170,64 @@ try {
   await guest
     .getByRole("heading", { name: "1 published observations" })
     .waitFor();
+  const desktop = await browser.newPage({
+    permissions: ["geolocation"],
+    geolocation: { latitude: 39.9612, longitude: -82.9988, accuracy: 20 },
+  });
+  await desktop.goto(origin);
+  await desktop.getByRole("button", { name: "Use my location" }).click();
+  await desktop.getByText(/Device location ·/).waitFor();
+  await desktop.getByRole("link", { name: "Aircraft", exact: true }).click();
+  await desktop.getByText("Live", { exact: true }).waitFor();
+  await desktop.goto(origin + "/#account");
+  await desktop.getByLabel("Username").fill("synthetic_observer");
+  await desktop.getByLabel("Password ·").fill("synthetic-test-phrase");
+  await desktop
+    .getByRole("button", { name: "Create observer account" })
+    .click();
+  await desktop.getByText("Signed in as observer").waitFor();
+  await desktop
+    .getByRole("button", { name: "Capture or upload a photograph" })
+    .click();
+  const sample = await desktop.evaluate(
+    () => document.createElement("canvas").toDataURL("image/png").split(",")[1],
+  );
+  await desktop.getByLabel("Original JPEG or PNG").setInputFiles({
+    name: "sample.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(sample, "base64"),
+  });
+  await desktop
+    .getByLabel("Observation date and time")
+    .fill("2025-01-02T03:04");
+  await desktop
+    .getByRole("button", { name: "Review imported photograph" })
+    .click();
+  await desktop
+    .getByRole("button", { name: "Prepare public submission" })
+    .click();
+  await desktop
+    .getByLabel("Approximate observer region")
+    .selectOption("United States · Ohio");
+  await desktop
+    .getByLabel("Public description")
+    .fill("Imported synthetic fixture.");
+  await desktop.getByLabel("I approve this image").check();
+  await desktop.getByText("Submit for moderation").click();
+  await desktop.getByText("Submitted for moderator review.").waitFor();
+  assert.equal(
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM photo_evidence WHERE method='Imported photograph'",
+      )
+      .get().n,
+    1,
+  );
   assert.deepEqual(errors, []);
   if (process.env.CHECK_WEBKIT === "1") {
-    const safari = await webkit.launch();
+    const safari = await webkit.launch({
+      executablePath: process.env.WEBKIT_BINARY || undefined,
+    });
     try {
       const mobile = await safari.newPage({
         viewport: { width: 430, height: 932 },
@@ -167,7 +262,7 @@ try {
   db.close();
   alpha.close();
   console.log(
-    "PASS real browser camera fixture → private save → reviewed JPEG upload → historical moderation → public case → research count",
+    "PASS mobile compass alignment and camera capture, desktop location and local aircraft cell, observer registration, private photo import and upload, moderation, public case and research count",
   );
 } finally {
   await browser?.close();

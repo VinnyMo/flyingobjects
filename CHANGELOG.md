@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0-alpha.2
+
+- Added self-service observer accounts, desktop browser location, live compass calibration, ground-side town labels with bearing arrows and local area aircraft counts.
+- Added visible camera and photo import entry points. Moderator evidence includes capture method, local GPS-to-state consistency and exact duplicate checks on processed images. Location discrepancies require a written review.
+
+
 ## 0.9.0-alpha.1 — 2026-11-27
 
 - Extended v0.2 with 172,108 towns and cities, a strict 100-statute-mile horizon, miles/kilometers preferences and 219 constellation paths.

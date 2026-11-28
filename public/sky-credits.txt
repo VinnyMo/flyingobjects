@@ -49,3 +49,5 @@ data sets and the resulting figures.json are licensed CC BY-SA 4.0.
 https://github.com/Stellarium/stellarium/tree/master/skycultures/modern
 https://github.com/astronexus/HYG-Database
 https://creativecommons.org/licenses/by-sa/4.0/
+
+Private geographic consistency check: Natural Earth public-domain 1:50m U.S. state boundaries, simplified and rounded for on-device processing.

@@ -216,6 +216,7 @@ export function drawOverlays(
     ctx.strokeText(text, x, y);
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
+    return true;
   }
   ctx.textAlign = "center";
   ctx.font = "600 12px system-ui";
@@ -244,17 +245,33 @@ export function drawOverlays(
   }
   for (const c of data.cities) {
     const p = visible(c.v);
-    if (p)
+    if (!p) continue;
+    const length = Math.hypot(camera[0][2], camera[1][2]);
+    if (length < 0.001) continue;
+    const dx = -camera[0][2] / length,
+      dy = camera[1][2] / length;
+    if (
       label(
         c.name +
           " · " +
           formatTownDistance(c.km, unit) +
           " " +
           cardinal(c.bearing),
-        p.x,
-        p.y + 18,
+        p.x + dx * 48,
+        p.y + dy * 48 + 4,
         "#edf6d0",
-      );
+      )
+    ) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + dx * 34, p.y + dy * 34);
+      ctx.lineTo(p.x + dx * 4, p.y + dy * 4);
+      ctx.lineTo(p.x + dx * 10 - dy * 3, p.y + dy * 10 + dx * 3);
+      ctx.moveTo(p.x + dx * 4, p.y + dy * 4);
+      ctx.lineTo(p.x + dx * 10 + dy * 3, p.y + dy * 10 - dx * 3);
+      ctx.strokeStyle = "#eef6d3";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
   }
   for (const s of data.stars) {
     if (s.mag > 1.2 || !s.name) continue;

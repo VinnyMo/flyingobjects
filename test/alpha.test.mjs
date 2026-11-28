@@ -244,3 +244,26 @@ test("submissions are rate limited per observer, including unsuccessful attempts
   for(let i=0;i<10;i++)await submit(cookie,{}, {body:{consent:false},status:400});
   await submit(cookie,{}, {status:429});
 });
+test("observers register and return using a password without gaining moderator rights",async t=>{
+  const {db,request}=harness(t);
+  const credentials={username:"Night_Owl",password:"synthetic-long-password"};
+  assert.deepEqual((await request("session")).payload,{role:"guest"});
+  const result=await request("session",{body:{...credentials,action:"register",role:"admin"}});
+  const cookie=result.headers.get("set-cookie").split(";")[0];
+  assert.equal((await request("session",{cookie})).payload.role,"observer");
+  await request("moderation",{cookie,status:403});
+  await request("session",{body:{...credentials,action:"register"},status:409});
+  await request("session",{body:{...credentials,action:"login",password:"synthetic-wrong-password"},status:403});
+  await request("session",{body:{...credentials,action:"login"}});
+  const member=db.prepare("SELECT * FROM members").get();assert.equal(member.username,"night_owl");assert.equal(member.hash.length,32);
+});
+test("moderators see duplicate and location evidence, and acknowledge a mismatch",async t=>{
+  const {request,signIn,submit}=harness(t);const owner=(await signIn("observer")).cookie,admin=(await signIn("admin")).cookie;
+  const first=(await submit(owner,{method:"Imported photograph",regionCheck:"Different"})).payload;
+  await submit(owner,{method:"Camera frame"});
+  const route="cases/"+first.id;
+  assert.equal((await request(route,{cookie:admin})).payload.evidence.duplicates,1);
+  assert.equal((await request(route,{cookie:owner})).payload.evidence,undefined);
+  await request(route+"/moderate",{cookie:admin,body:{action:"approve"},status:409});
+  await request(route+"/moderate",{cookie:admin,body:{action:"approve",reviewMismatch:true,assessment:"Manually reviewed region discrepancy."}});
+});

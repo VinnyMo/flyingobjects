@@ -383,3 +383,7 @@ label input[type="checkbox"] {
     flex: 1.65;
   }
 }
+#hud {width:max-content;max-width:96%}
+.outside-controls:not([hidden]) ~ #hud {display:none}
+.outside-controls:not([hidden]) {bottom:calc(62px + env(safe-area-inset-bottom))}
+#cal-reading {display:block;color:#e2f0c9;font-variant-numeric:tabular-nums;margin:1rem 0}

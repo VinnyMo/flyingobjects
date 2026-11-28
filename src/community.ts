@@ -36,6 +36,7 @@ interface Case {
   visibility: string;
 }
 interface Detail extends Case {
+  evidence?: { method: string; regionCheck: string; duplicates: number };
   history: { day: string; kind: string; note: string }[];
   explanations: { category: string; note: string }[];
   related: { id: string; state: string; reasons: string[] }[];
@@ -148,7 +149,12 @@ function filterForm(route: string, params: URLSearchParams) {
   details.append(form);
   return details;
 }
-export function setupCommunity(leaveSky: () => void, archive: () => void) {
+export function setupCommunity(
+  leaveSky: () => void,
+  archive: () => void,
+  observer: () => { lat: number; lon: number } | undefined,
+  photo: () => void,
+) {
   const workspace = document.getElementById("workspace")!,
     menu = document.getElementById("menu")!,
     nav = document.getElementById("primary")!;
@@ -207,14 +213,15 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
         sheet.append(
           node(
             "p",
-            "Select a survey region to see the latest FlyItalyADSB aircraft counts.",
+            "Use your local area or choose a survey region to see the latest FlyItalyADSB aircraft counts.",
           ),
         );
         const area = node("section");
         sheet.append(area);
-        dispose = regionalView(area);
+        dispose = regionalView(area, undefined, observer());
       } else if (route === "cases") {
         head("Unidentified Flying Objects");
+        sheet.append(action("Submit a photograph", photo));
         sheet.append(filterForm("cases", params));
         const data = await api<{ rows: Case[]; page: number; total: number }>(
           "cases?" + params,
@@ -238,7 +245,7 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
         head("Observation case file");
         const [c, session] = await Promise.all([
           api<Detail>("cases/" + id),
-          api<{ role: string }>("session", {}),
+          api<{ role: string }>("session"),
         ]);
         sheet.append(
           node("h2", c.constellation || "Celestial region unavailable"),
@@ -331,12 +338,38 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
           session.role === "admin" &&
           ["published", "pending"].includes(c.visibility)
         ) {
+          sheet.append(
+            node("h2", "Photo provenance"),
+            node(
+              "p",
+              c.evidence
+                ? c.evidence.method +
+                    " · Browser-reported location consistency: " +
+                    c.evidence.regionCheck +
+                    " · Other matching image copies: " +
+                    c.evidence.duplicates
+                : "Evidence unavailable for this submission.",
+            ),
+            node(
+              "p",
+              "Inspect landmarks, lighting, time and independent observations. Browser readings and matching pixels alone cannot establish authenticity.",
+            ),
+          );
           const classification = select(states, c.classification),
             quality = select(qualities, c.quality),
             summary = node("textarea");
           const demo = node("input");
           demo.type = "checkbox";
           demo.checked = !!c.demo;
+          const mismatch = node("input");
+          mismatch.type = "checkbox";
+          if (c.evidence?.regionCheck === "Different")
+            sheet.append(
+              field(
+                "I reviewed the location discrepancy and recorded my findings in the assessment",
+                mismatch,
+              ),
+            );
           summary.value = c.assessment;
           summary.maxLength = 500;
           sheet.append(
@@ -359,6 +392,7 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
                 classification: classification.value,
                 quality: quality.value,
                 assessment: summary.value,
+                reviewMismatch: mismatch.checked && !!summary.value.trim(),
               }),
             ),
             action("Remove from publication", async () => {
@@ -442,9 +476,52 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
         for (const c of data.resolved) sheet.append(caseLink(c));
       } else if (route === "account") {
         head("Account and submissions");
-        sheet.append(action("Open private observations", archive));
-        const s = await api<{ role: string }>("session", {});
+        sheet.append(
+          action("Capture or upload a photograph", photo),
+          action("Open private observations", archive),
+        );
+        const s = await api<{ role: string }>("session");
         if (s.role === "guest") {
+          const username = node("input"),
+            password = node("input"),
+            form = node("form"),
+            sign = node("button", "Sign in with password"),
+            register = node("button", "Create observer account");
+          username.autocomplete = "username";
+          username.required = true;
+          password.autocomplete = "current-password";
+          password.type = "password";
+          password.minLength = 12;
+          password.maxLength = 128;
+          password.required = true;
+          form.append(
+            field("Username", username),
+            field("Password · at least 12 characters", password),
+            sign,
+            register,
+          );
+          form.onsubmit = async (event) => {
+            event.preventDefault();
+            sign.disabled = register.disabled = true;
+            try {
+              await post("session", {
+                action: event.submitter === register ? "register" : "login",
+                username: username.value,
+                password: password.value,
+              });
+            } catch (e) {
+              notice.textContent = (e as Error).message;
+            } finally {
+              sign.disabled = register.disabled = false;
+            }
+          };
+          sheet.append(
+            node(
+              "p",
+              "Use a pseudonym and save your password in your password manager. Observer accounts can submit photographs for review.",
+            ),
+            form,
+          );
           const code = node("input");
           code.type = "password";
           code.autocomplete = "off";
@@ -510,8 +587,13 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
     } catch (e) {
       if (!notice.isConnected) sheet.append(notice);
       notice.textContent =
-        e instanceof Error ? e.message : "Unable to load this page.";
+        e instanceof TypeError
+          ? "Could not connect to the account or archive service. Check your connection and retry."
+          : e instanceof Error
+            ? e.message
+            : "Unable to load this page.";
     }
+    if (notice.textContent) sheet.append(action("Retry connection", render));
     const footer = node("footer");
     footer.append(
       link("Account and submissions", "account"),

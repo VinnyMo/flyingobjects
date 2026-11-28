@@ -1,3 +1,4 @@
+import { browserFix } from "./location";
 import { createObservationCapture, type CaptureSky } from "./capture";
 import { setupCommunity } from "./community";
 import "./style.css";
@@ -179,10 +180,40 @@ function show(title: string, type: string) {
   el("title").textContent = title;
   if (!panel.open) panel.showModal();
 }
+async function locate() {
+  el("notice").textContent = "Requesting browser location…";
+  try {
+    const fix = await browserFix(),
+      {
+        latitude: lat,
+        longitude: lon,
+        altitude: alt,
+        accuracy: accuracyM,
+      } = fix.coords;
+    manualLocation = false;
+    observer = { lat, lon, alt: alt ?? 0 };
+    deviceLocation = { lat, lon, alt, accuracyM, source: "device" };
+    locationTime = fix.timestamp;
+    overlayTime = 0;
+    locationSource = "Device location";
+    showLocation();
+    if (panel.open && panelType === "settings") panel.close();
+    el("notice").textContent =
+      "Location updated · ±" + Math.round(accuracyM) + " m";
+  } catch (e) {
+    el("notice").textContent = (e as Error).message;
+    if (panel.open && panelType === "settings")
+      content.prepend(document.createTextNode((e as Error).message));
+  }
+}
 function settings() {
   show("Observer settings", "settings");
   content.innerHTML =
     '<p>The sky uses the current time and these observer coordinates. Captured observations can retain these coordinates in your private browser archive.</p><form><label>Latitude (degrees)<input name="lat" type="number" min="-90" max="90" step="any" required></label><label>Longitude (degrees)<input name="lon" type="number" min="-180" max="180" step="any" required></label><label>Ellipsoid altitude (m)<input name="alt" type="number" min="-500" max="10000" step="any" required></label><label>True heading correction (degrees)<input name="offset" type="number" min="-360" max="360" step="any" required></label><button class="primary">Apply settings</button></form>';
+  const request = document.createElement("button");
+  request.textContent = "Use browser location";
+  request.onclick = () => void locate();
+  content.prepend(request);
   const form = content.querySelector("form")!;
   for (const [k, v] of Object.entries({ ...observer, offset: correction }))
     (form.elements.namedItem(k) as HTMLInputElement).value = String(v);
@@ -223,9 +254,42 @@ function showLocation() {
     "°";
 }
 showLocation();
+function calibrate() {
+  show("Align your compass", "calibration");
+  content.innerHTML =
+    '<p>Hold the phone flat and slowly turn until a heading appears. Then raise it and point straight toward a landmark with a known true bearing.</p><output id="cal-reading"></output><label>Landmark true bearing (degrees)<input id="cal-bearing" type="number" min="0" max="359.9" step="any" placeholder="0 for true north"></label><button id="cal-apply">Align to landmark</button> <button id="cal-skip">Continue without adjustment</button><p id="cal-status" role="status"></p>';
+  el("cal-skip").onclick = () => panel.close();
+  el("cal-apply").onclick = () => {
+    const input = el<HTMLInputElement>("cal-bearing"),
+      target = input.valueAsNumber;
+    if (
+      !devicePose ||
+      Date.now() - sensorTime > 3000 ||
+      !Number.isFinite(target) ||
+      !input.validity.valid
+    ) {
+      el("cal-status").textContent =
+        "Wait for a fresh sensor heading and enter the landmark bearing.";
+      return;
+    }
+    correction = wrap(correction + target - heading + 180) - 180;
+    heading = target;
+    devicePose = {
+      ...devicePose,
+      heading,
+      reference: "User aligned to a known true bearing",
+    };
+    panel.close();
+    el("notice").textContent = "Heading aligned to landmark.";
+  };
+}
+el("photo").onclick = () => capture.photoOptions();
+el("locate").onclick = () => void locate();
+el("locate").hidden = mobile.matches;
 el("enable").onclick = () => {
   if (!mobile.matches || stop) return;
   el("enable").hidden = true;
+  calibrate();
   stop = enableSensors(
     (a, b, c, accuracyDeg, reference) => {
       heading = wrap(a + correction);
@@ -237,9 +301,21 @@ el("enable").onclick = () => {
         pitch,
         roll,
         accuracyDeg,
-        reference,
+        reference: correction
+          ? reference +
+            " · User heading correction " +
+            Math.round(correction) +
+            "°"
+          : reference,
         source: "device",
       };
+      if (panel.open && panelType === "calibration")
+        el("cal-reading").textContent =
+          "Heading " +
+          Math.round(heading) +
+          "° · " +
+          reference +
+          (accuracyDeg === null ? "" : " · ±" + accuracyDeg + "°");
       el("mode").textContent = "Sensor view";
     },
     (lat, lon, alt, accuracyM, timestamp) => {
@@ -254,10 +330,13 @@ el("enable").onclick = () => {
     },
     (s) => {
       el("notice").textContent = s;
+      if (panel.open && panelType === "calibration")
+        el("cal-status").textContent = s;
     },
   );
 };
 mobile.addEventListener("change", () => {
+  el("locate").hidden = mobile.matches;
   manual();
   if (panel.open && panelType === "options") options();
 });
@@ -308,6 +387,7 @@ function options() {
     content.append(button);
   }
   action("Sky overlays", overlaySettings);
+  if (stop) action("Align compass", calibrate);
   action("Open rear camera", () => {
     panel.close();
     void capture.startCamera().catch(() => {
@@ -382,6 +462,18 @@ setupCommunity(
     if (panel.open) panel.close();
   },
   () => void capture.openArchive(),
+  () =>
+    manualLocation || (deviceLocation && Date.now() - locationTime < 60000)
+      ? observer
+      : undefined,
+  () => {
+    if (location.hash !== "#observe") {
+      window.addEventListener("hashchange", () => capture.photoOptions(), {
+        once: true,
+      });
+      location.hash = "observe";
+    } else capture.photoOptions();
+  },
 );
 
 window.addEventListener("hashchange", () => {

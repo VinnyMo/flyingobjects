@@ -17,7 +17,7 @@ export type CaptureSky = {
     lon: number;
     alt: number | null;
     accuracyM: number | null;
-    source: "device" | "manual";
+    source: "device" | "manual" | "photo metadata";
   } | null;
   orientation: {
     heading: number;
@@ -42,7 +42,7 @@ export type Observation = {
   utc: string;
   sky: CaptureSky;
   camera: {
-    method: "Camera photograph" | "Camera frame";
+    method: "Camera photograph" | "Camera frame" | "Imported photograph";
     width: number;
     height: number;
     fieldOfView: number | null;

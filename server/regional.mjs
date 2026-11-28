@@ -118,6 +118,12 @@ function retryDelay(value, now) {
   return Math.max(0, (Date.parse(value) || 0) - now);
 }
 
+export function surveyCenter(id) {
+  if (regions.has(id)) return regions.get(id);
+  const m = /^cell-(0|[1-9][0-9]{0,2})-(0|[1-9][0-9]{0,2})$/.exec(id);
+  if (!m || Number(m[1]) > 360 || Number(m[2]) > 720) return null;
+  return [Number(m[1]) / 2 - 90, Number(m[2]) / 2 - 180];
+}
 export function regionalProvider({
   key,
   stateDir,
@@ -136,7 +142,7 @@ export function regionalProvider({
   const recentErrors = [];
   async function load(id) {
     const now = clock(),
-      center = regions.get(id);
+      center = surveyCenter(id);
     const old = cache.get(id);
     const fallback = (status) =>
       old ? { ...old.report, status, stale: true } : { status };
@@ -203,6 +209,8 @@ export function regionalProvider({
         (active * (end.getTime() - now)) /
           Math.max(1, monthLimit - ledger.count),
       );
+      if (!cache.has(id) && cache.size >= 96)
+        cache.delete(cache.keys().next().value);
       cache.set(id, { report, expires: clock() + ttl, lastRead: now });
       lastSuccess = clock();
       if (clock() >= retryAt) failures = 0;
@@ -241,7 +249,7 @@ export function regionalProvider({
   }
   return {
     async region(id) {
-      if (!regions.has(id)) return { status: "unknown-region" };
+      if (!surveyCenter(id)) return { status: "unknown-region" };
       requests++;
       const old = cache.get(id);
       if (old) old.lastRead = clock();

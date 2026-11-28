@@ -1,6 +1,6 @@
 # Flying Objects public alpha
 
-The 0.9.0-alpha.1 release provides Observe, Aircraft, Unidentified Flying Objects and Research. Anyone can browse approved cases. Capture and private investigation work before sign-in. A one-time invitation enables submission or moderation. The production health response identifies the activated release.
+The 0.9.0-alpha.2 release provides Observe, Aircraft, Unidentified Flying Objects and Research. Anyone can browse approved cases. Capture and private investigation work before sign-in. Observers can create a username and password under Account and submissions. Invitations remain available for administrators and existing observers. Self-service password reset is pending. The production health response identifies the activated release.
 
 ## Activate this build on the VPS
 
