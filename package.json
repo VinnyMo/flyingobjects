@@ -1,1 +1,22 @@
-{"name":"flyingobjects","version":"0.1.0","private":true,"type":"module","license":"MIT","scripts":{"dev":"vite","build":"tsc --noEmit && vite build","lint":"eslint src server test && tsc --noEmit","test":"node --experimental-strip-types --test test/*.test.*","start":"node server/server.mjs"},"devDependencies":{"@eslint/js":"^9.39.5","eslint":"^9.39.5","globals":"^16.5.0","typescript":"^5.9.3","typescript-eslint":"^8.74.0","vite":"^7.3.8"}}
+{
+  "name": "flyingobjects",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "lint": "eslint src server test && tsc --noEmit",
+    "test": "node --experimental-strip-types --test test/*.test.*",
+    "start": "node server/server.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^7.3.8"
+  }
+}

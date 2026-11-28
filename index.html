@@ -1,8 +1,52 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#122a34"><title>Flying Objects · Virtual Sky</title></head><body>
-<main><canvas id="sky" aria-label="Virtual sky with synthetic aircraft. Drag or use arrow keys to look around." tabindex="0"></canvas>
-<header><div class="brand"><i aria-hidden="true">⌁</i> Flying Objects</div><span id="feed">Connecting</span></header>
-<div class="compass"><small>HEADING</small><strong id="heading">000° N</strong></div>
-<div class="reticle" aria-hidden="true"></div><div id="markers"></div>
-<section id="hud"><div><small>FIELD VIEW</small><h1>Virtual sky</h1><p id="mode">Manual view · Drag to explore</p></div><div class="actions"><button id="enable">Enable Sky View</button><button id="settings" aria-label="Observer settings">Settings</button><button id="near">Aircraft</button></div></section>
-<dialog id="panel"><div class="sheet"><small>FLYING OBJECTS</small><button id="close" aria-label="Close panel">×</button><h2 id="title"></h2><div id="content"></div></div></dialog>
-<div id="notice" role="status"></div></main><script type="module" src="/src/main.ts"></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#122a34" />
+    <title>Flying Objects · Virtual Sky</title>
+  </head>
+  <body>
+    <main>
+      <canvas
+        id="sky"
+        aria-label="Virtual sky with synthetic aircraft. Drag or use arrow keys to look around."
+        tabindex="0"
+      ></canvas>
+      <header>
+        <div class="brand"><i aria-hidden="true">⌁</i> Flying Objects</div>
+        <span id="feed">Connecting</span>
+      </header>
+      <div class="compass">
+        <small>HEADING</small><strong id="heading">000° N</strong>
+      </div>
+      <div class="reticle" aria-hidden="true"></div>
+      <div id="markers"></div>
+      <section id="hud">
+        <div>
+          <small>FIELD VIEW</small>
+          <h1>Virtual sky</h1>
+          <p id="mode">Manual view · Drag to explore</p>
+        </div>
+        <div class="actions">
+          <button id="enable">Enable Sky View</button
+          ><button id="settings" aria-label="Observer settings">Settings</button
+          ><button id="near">Aircraft</button>
+        </div>
+      </section>
+      <dialog id="panel">
+        <div class="sheet">
+          <small>FLYING OBJECTS</small
+          ><button id="close" aria-label="Close panel">×</button>
+          <h2 id="title"></h2>
+          <div id="content"></div>
+        </div>
+      </dialog>
+      <div id="notice" role="status"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

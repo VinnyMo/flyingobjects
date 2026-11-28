@@ -1,0 +1,21 @@
+# Start here
+
+Use Node 22.13+ and npm. In the project directory run:
+
+```bash
+npm ci
+npm run lint
+npm test
+npm run build
+npm start
+```
+
+Leave the backend running. In another terminal in the project directory run `npm run dev` and open Vite's printed localhost URL. Vite proxies the API to 127.0.0.1:4763. The Node process serves JSON only. On the VPS, use the [deployment instructions](DEPLOYMENT.md) for HTTPS and systemd.
+
+## iPhone acceptance check
+
+1. Open the HTTPS site in Safari in portrait. Confirm **Simulated** appears and the horizon is visible. Open **Aircraft**, select a callsign and check distance and position age.
+2. Tap **Enable Sky View** and grant location and orientation. Check the accuracy and heading messages. If prompted, hold the phone flat to acquire magnetic north, then lift it upright.
+3. Face a landmark with a known true bearing. Enter the difference between its true bearing and the displayed bearing under **Settings → True heading correction**. Turn 90°, look upward, and roll right. The horizon should move down when looking up and tilt up on the right when rolling right. Rotate to landscape and back.
+4. Switch to manual view. Drag left/right and up/down. Enter a manual observer, then change latitude by five degrees to exercise the nearest-five fallback and below-horizon list. Reload to discard the observer settings.
+5. Deny each permission separately in Safari site settings. Confirm the displayed explanation and manual controls. Lock and unlock the phone, then verify the reported update age recovers. With the site open, interrupt connectivity for two refresh intervals and check the stale indicator. Restore connectivity and allow the retry interval to pass.

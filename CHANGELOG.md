@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0 — 2026-11-27
+
+- Added a mobile virtual sky, phone orientation and manual navigation.
+- Added simulated airborne tracks, observer-relative WGS84 geometry, a 50-mile filter, nearest-five fallback and accessible aircraft details.
+- Added a same-origin synthetic feed with shared cached snapshots and failure backoff.
+- Added tests, GitHub validation and an operator-run systemd, Nginx and Certbot deployment with rollback.
+- Documented external data licensing, key storage, calibration and physical-device acceptance.
