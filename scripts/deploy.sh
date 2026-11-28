@@ -171,6 +171,8 @@ fetch --retry 5 --retry-connrefused "http://127.0.0.1:$port/api/health" >"$backu
 [[ $(ss -H -ltn "sport = :$port" | awk '{print $4}') == "127.0.0.1:$port" ]] || die 'Backend must bind exclusively to IPv4 loopback.'
 cat >"$backup/http" <<NGINX
 $marker
+limit_req_zone \$server_name zone=flyingobjects_api_requests:64k rate=30r/s;
+limit_conn_zone \$server_name zone=flyingobjects_api_connections:64k;
 server {
     listen 80;
     listen [::]:80;
@@ -212,11 +214,13 @@ server {
     root $base/current/dist;
     index index.html;
     access_log off;
-    add_header X-Content-Type-Options nosniff always;
-    add_header Referrer-Policy no-referrer always;
-    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self), accelerometer=(self), gyroscope=(self), magnetometer=(self)" always;
     location ^~ /.well-known/acme-challenge/ { root $challenge; try_files \$uri =404; }
     location /api/ {
+        limit_req zone=flyingobjects_api_requests burst=40 nodelay;
+        limit_req_status 429;
+        limit_conn flyingobjects_api_connections 32;
+        limit_conn_status 429;
+        client_max_body_size 1k;
         proxy_pass http://127.0.0.1:$port;
         proxy_set_header Host localhost;
         proxy_set_header X-Forwarded-For "";
