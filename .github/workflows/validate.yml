@@ -27,3 +27,4 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/fo-browser" --no-audit --no-fund playwright@1.65.0
       - run: '"$RUNNER_TEMP/fo-browser/node_modules/.bin/playwright" install --with-deps chromium'
       - run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/fo-browser/node_modules/playwright" node scripts/check-alpha.mjs
+      - run: /usr/bin/python3 -I test/admin_migration.py

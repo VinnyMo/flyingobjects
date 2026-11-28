@@ -1,4 +1,5 @@
-import { memberSession } from "./member.mjs";
+import { staff, audit } from "./staff.mjs";
+import { changePassword, memberSession } from "./member.mjs";
 import { randomUUID } from "node:crypto";
 import { readFileSync, statfsSync } from "node:fs";
 import { spawn } from "node:child_process";
@@ -173,12 +174,44 @@ export function alphaService({
         const account = token
           ? db
               .prepare(
-                "SELECT accounts.* FROM sessions JOIN accounts ON account=accounts.id WHERE hash=? AND expires>?",
+                "SELECT accounts.*,members.username FROM sessions JOIN accounts ON sessions.account=accounts.id LEFT JOIN members ON members.account=accounts.id WHERE sessions.hash=? AND expires>? AND role!='disabled'",
               )
               .get(digest(token), now)
           : null;
+        const reviewer =
+          account?.role === "admin" || account?.role === "moderator";
+        if (route === "staff" || route.startsWith("staff/")) {
+          const input = write ? await body(req, 2048) : null;
+          if (route === "staff/redeem")
+            throttle("staff-redeem", 60, 60000, now);
+          // Re-read privileges after the asynchronous request body.
+          const fresh =
+            account &&
+            db
+              .prepare(
+                "SELECT accounts.* FROM accounts JOIN sessions ON accounts.id=sessions.account WHERE sessions.hash=? AND expires>?",
+              )
+              .get(digest(token), now);
+          return reply(staff(db, route, fresh, input, now, directory));
+        }
+        if (route === "password" && write) {
+          if (!account) throw bad(401, "Sign in first.");
+          throttle("password:" + account.id, 10, 60000, now);
+          await changePassword(
+            db,
+            account.id,
+            await body(req, 2048),
+            token,
+            now,
+          );
+          return reply({ ok: true });
+        }
         if (route === "session" && !write)
-          return reply({ role: account?.role || "guest" });
+          return reply(
+            account
+              ? { role: account.role, username: account.username }
+              : { role: "guest" },
+          );
         if (route === "session" && write) {
           const input = await body(req, 2048);
           if (input.logout) {
@@ -195,6 +228,8 @@ export function alphaService({
           if (!input.code && !input.action)
             return reply({ role: account?.role || "guest" });
           throttle("sign-in", 60, 60000, now);
+          if (Object.hasOwn(input, "role"))
+            throw bad(400, "Role selection is unavailable.");
           if (input.action === "register") {
             if (account)
               throw bad(409, "Sign out before creating another account.");
@@ -255,7 +290,7 @@ export function alphaService({
           if (
             c.visibility !== "published" &&
             account?.id !== c.owner &&
-            account?.role !== "admin"
+            !reviewer
           )
             throw bad(404, "Case unavailable.");
           if (match[2] === "image") {
@@ -268,7 +303,7 @@ export function alphaService({
             return;
           }
           if (match[2]) throw bad(404, "Unknown endpoint.");
-          if (account?.role === "admin") {
+          if (reviewer) {
             c.evidence = db
               .prepare(
                 "SELECT method,region_check AS regionCheck,(SELECT count(*) FROM photo_evidence e JOIN cases ON cases.id=e.case_id WHERE e.hash=p.hash AND e.case_id!=p.case_id AND photo IS NOT NULL) AS duplicates FROM photo_evidence p WHERE case_id=?",
@@ -289,7 +324,7 @@ export function alphaService({
               )
               .all(c.id),
             related: candidates(db, c.id, now).filter(
-              (r) => account?.role === "admin" || r.state === "accepted",
+              (r) => reviewer || r.state === "accepted",
             ),
           });
         }
@@ -348,7 +383,7 @@ export function alphaService({
               choice(p.timeBlock || "", blocks),
               choice(p.region, regions),
               text(p.constellation || "", 64),
-              text(p.description, 1200, true),
+              text(p.description ?? "", 1200),
               text(p.characteristics || "", 300),
               text(p.assessment || "", 500),
               choice(p.quality || "Unassessed", qualities),
@@ -424,17 +459,36 @@ export function alphaService({
           return reply({ status: "pending" }, 201);
         }
         if (match && write && match[2] === "withdraw") {
-          const c = getCase(match[1]);
-          if (c.owner !== account.id && account.role !== "admin")
-            throw bad(403, "Owner access required.");
           await body(req, 1024);
-          db.prepare(
-            "UPDATE cases SET visibility='withdrawn',photo=NULL WHERE id=?",
-          ).run(c.id);
+          const c = getCase(match[1]);
+          if (
+            c.owner !== account.id &&
+            !db
+              .prepare(
+                "SELECT 1 FROM accounts JOIN sessions ON id=account WHERE role='admin' AND hash=? AND expires>?",
+              )
+              .get(digest(token), now)
+          )
+            throw bad(403, "Owner access required.");
+          transact(db, () => {
+            db.prepare(
+              "UPDATE cases SET visibility='withdrawn',photo=NULL WHERE id=?",
+            ).run(c.id);
+            audit(db, now, account.id, "withdraw", c.id);
+          });
           return reply({ status: "withdrawn" });
         }
-        if (account.role !== "admin")
-          throw bad(403, "Administrator access required.");
+        if (!reviewer) throw bad(403, "Administrator access required.");
+        function checkReviewer() {
+          if (
+            !db
+              .prepare(
+                "SELECT 1 FROM accounts JOIN sessions ON id=account WHERE sessions.hash=? AND expires>? AND role IN ('admin','moderator')",
+              )
+              .get(digest(token), now)
+          )
+            throw bad(403, "Review access required.");
+        }
         if (route === "moderation" && !write)
           return reply({
             cases: db
@@ -454,6 +508,7 @@ export function alphaService({
           const input = await body(req, 4096),
             c = getCase(match[1]),
             action = choice(input.action, ["approve", "remove", "assess"]);
+          checkReviewer();
           if (
             action === "approve" &&
             (c.visibility !== "pending" || !historical(c.day, now))
@@ -502,6 +557,7 @@ export function alphaService({
               db.prepare("DELETE FROM demonstrations WHERE case_id=?").run(
                 c.id,
               );
+            audit(db, now, account.id, action, c.id);
             appendHistory(
               db,
               c.id,
@@ -516,11 +572,13 @@ export function alphaService({
         if (write && fb) {
           const input = await body(req, 1024),
             decision = choice(input.decision, ["approved", "dismissed"]);
+          checkReviewer();
           const row = db
             .prepare("SELECT * FROM feedback WHERE id=? AND status='pending'")
             .get(fb[1]);
           if (!row) throw bad(404, "Review unavailable.");
           transact(db, () => {
+            audit(db, now, account.id, decision, row.id);
             db.prepare("UPDATE feedback SET status=? WHERE id=?").run(
               decision,
               row.id,
@@ -541,14 +599,16 @@ export function alphaService({
             candidate = candidates(db, match[1], now).find(
               (r) => r.id === input.other,
             );
+          checkReviewer();
           if (!candidate) throw bad(400, "No eligible historical association.");
           const state = choice(input.state, ["accepted", "rejected"]),
             pair = [match[1], candidate.id].sort();
-          db.prepare("INSERT OR REPLACE INTO associations VALUES(?,?,?,?)").run(
-            ...pair,
-            state,
-            candidate.reasons.join("; "),
-          );
+          transact(db, () => {
+            audit(db, now, account.id, "association " + state, pair.join("/"));
+            db.prepare(
+              "INSERT OR REPLACE INTO associations VALUES(?,?,?,?)",
+            ).run(...pair, state, candidate.reasons.join("; "));
+          });
           return reply({ status: state });
         }
         throw bad(404, "Unknown endpoint.");

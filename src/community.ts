@@ -1,5 +1,7 @@
+import { session as getSession, invalidateSession } from "./session";
+import { locationState } from "./location";
 import { regionalView } from "./regional";
-import regions from "../server/regions.json" with { type: "json" };
+import regions from "../server/regions.json";
 
 const qualities = ["Unassessed", "Low", "Moderate", "High"];
 const states = [
@@ -90,6 +92,11 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   );
   const result = await r.json().catch(() => ({}));
   if (!r.ok) throw Error(result.error || "Request unavailable.");
+  if (
+    body !== undefined &&
+    ["session", "staff/redeem", "password"].includes(path)
+  )
+    invalidateSession();
   return result;
 }
 function caseLink(c: Case) {
@@ -152,11 +159,14 @@ function filterForm(route: string, params: URLSearchParams) {
 export function setupCommunity(
   leaveSky: () => void,
   archive: () => void,
-  observer: () => { lat: number; lon: number } | undefined,
+  establish: () => void,
   photo: () => void,
+  calibrate: () => void,
+  layers: () => void,
+  sensorsActive: () => boolean,
+  resume: () => void,
 ) {
   const workspace = document.getElementById("workspace")!,
-    menu = document.getElementById("menu")!,
     nav = document.getElementById("primary")!;
   let dispose: (() => void) | undefined;
   async function render() {
@@ -171,7 +181,7 @@ export function setupCommunity(
       else a.removeAttribute("aria-current");
     }
     workspace.hidden = route === "observe";
-    menu.hidden = !workspace.hidden;
+
     document
       .querySelector("main")!
       .classList.toggle("reading", !workspace.hidden);
@@ -210,15 +220,9 @@ export function setupCommunity(
     try {
       if (route === "aircraft") {
         head("Aircraft");
-        sheet.append(
-          node(
-            "p",
-            "Use your local area or choose a survey region to see the latest FlyItalyADSB aircraft counts.",
-          ),
-        );
         const area = node("section");
         sheet.append(area);
-        dispose = regionalView(area, undefined, observer());
+        dispose = regionalView(area, establish);
       } else if (route === "cases") {
         head("Unidentified Flying Objects");
         sheet.append(action("Submit a photograph", photo));
@@ -245,7 +249,7 @@ export function setupCommunity(
         head("Observation case file");
         const [c, session] = await Promise.all([
           api<Detail>("cases/" + id),
-          api<{ role: string }>("session"),
+          getSession(),
         ]);
         sheet.append(
           node("h2", c.constellation || "Celestial region unavailable"),
@@ -321,7 +325,7 @@ export function setupCommunity(
             link("Possible related observation", "case/" + r.id),
             node("p", r.state + " · " + r.reasons.join(" · ")),
           );
-          if (session.role === "admin")
+          if (["admin", "moderator"].includes(session.role))
             for (const state of ["accepted", "rejected"])
               group.append(
                 action(
@@ -335,7 +339,7 @@ export function setupCommunity(
           sheet.append(group);
         }
         if (
-          session.role === "admin" &&
+          ["admin", "moderator"].includes(session.role) &&
           ["published", "pending"].includes(c.visibility)
         ) {
           sheet.append(
@@ -433,6 +437,19 @@ export function setupCommunity(
         }
       } else if (route === "research") {
         head("Research");
+        if (locationState.current)
+          sheet.append(
+            action("Filter by my region", async () => {
+              const { geographicRegion } = await import("./provenance");
+              const region = await geographicRegion(locationState.current);
+              if (region) {
+                params.set("region", region);
+                location.hash = "research?" + params;
+              } else
+                notice.textContent =
+                  "A regional filter is unavailable for this location.";
+            }),
+          );
         sheet.append(filterForm("research", params));
         const data = await api<Research>("research?" + params);
         sheet.append(
@@ -474,13 +491,157 @@ export function setupCommunity(
         }
         sheet.append(node("h2", "Recently resolved"));
         for (const c of data.resolved) sheet.append(caseLink(c));
-      } else if (route === "account") {
-        head("Account and submissions");
+      } else if (route === "settings") {
+        head("Settings");
+        const info = node("p");
+        function update() {
+          const v = locationState.current;
+          info.textContent = v
+            ? (v.source === "manual" ? "Manual location" : "Device location") +
+              " · " +
+              v.lat.toFixed(2) +
+              "°, " +
+              v.lon.toFixed(2) +
+              "° · " +
+              new Date(v.timestamp).toLocaleString()
+            : "Location unavailable";
+        }
+        update();
+        dispose = locationState.subscribe(update);
         sheet.append(
-          action("Capture or upload a photograph", photo),
-          action("Open private observations", archive),
+          node("h2", "Observer location"),
+          info,
+          action("Change or refresh location", establish),
+          action("Forget saved location", () => {
+            locationState.clear();
+          }),
+          node("h2", "Sky view"),
+          action("Sky overlays and units", layers),
         );
-        const s = await api<{ role: string }>("session");
+        if (sensorsActive()) sheet.append(action("Align compass", calibrate));
+        else
+          sheet.append(
+            node(
+              "p",
+              "Enable Sky View in Observe to adjust compass alignment.",
+            ),
+          );
+      } else if (route === "admin") {
+        head("Administration");
+        type AdminView = {
+          users: { id: string; username: string | null; role: string }[];
+          invites: { id: string; status: string; expires: number }[];
+          audit: {
+            at: number;
+            action: string;
+            actor: string;
+            target: string;
+          }[];
+          diagnostics: {
+            aircraftRequestsThisMonth: number | null;
+            cases: number;
+            mediaBytes: number;
+            activeSessions: number;
+          };
+        };
+        const data = await api<AdminView>("staff");
+        const issued = node("output");
+        sheet.append(
+          node("h2", "Moderator invitations"),
+          action("Generate invitation", async () => {
+            const r = await api<{ code: string; id: string }>(
+              "staff/invite",
+              {},
+            );
+            issued.textContent =
+              "Copy this one-time code and deliver it privately: " + r.code;
+            appendInvite(r.id, "open", Date.now() + 86400000);
+          }),
+          issued,
+        );
+        function appendInvite(id: string, status: string, expires: number) {
+          const row = node("article");
+          row.append(
+            node(
+              "p",
+              id + " · " + status + " · " + new Date(expires).toLocaleString(),
+            ),
+          );
+          if (status === "open")
+            row.append(
+              action("Revoke invitation", () => post("staff/revoke", { id })),
+            );
+          sheet.append(row);
+        }
+        for (const inv of data.invites)
+          appendInvite(inv.id, inv.status, inv.expires);
+        sheet.append(node("h2", "Accounts"));
+        for (const u of data.users) {
+          const row = node("article");
+          row.append(node("p", (u.username ?? u.id) + " · " + u.role));
+          if (u.role !== "admin") {
+            if (u.role !== "disabled")
+              row.append(
+                action("Disable account", async () => {
+                  if (confirm("Disable this account and sign it out?"))
+                    await post("staff/account", { id: u.id, role: "disabled" });
+                }),
+              );
+            if (u.role !== "observer")
+              row.append(
+                action("Restore observer role", () =>
+                  post("staff/account", { id: u.id, role: "observer" }),
+                ),
+              );
+          }
+          sheet.append(row);
+        }
+        sheet.append(
+          node("h2", "Operations"),
+          node(
+            "p",
+            data.diagnostics.cases +
+              " submissions · " +
+              data.diagnostics.mediaBytes +
+              " media bytes · " +
+              data.diagnostics.activeSessions +
+              " sessions · monthly aircraft requests: " +
+              (data.diagnostics.aircraftRequestsThisMonth ?? "unavailable"),
+          ),
+          node("h2", "Recent audit history"),
+        );
+        for (const a of data.audit)
+          sheet.append(
+            node(
+              "p",
+              new Date(a.at).toLocaleString() +
+                " · " +
+                a.action +
+                " · " +
+                a.actor +
+                " → " +
+                a.target,
+            ),
+          );
+      } else if (route === "recover") {
+        head("Recover a legacy account");
+        const code = node("input");
+        code.type = "password";
+        code.autocomplete = "off";
+        sheet.append(
+          field("Operator-issued recovery code", code),
+          action("Restore access", async () => {
+            await api("session", { code: code.value });
+            code.value = "";
+            location.hash = "account";
+          }),
+        );
+      } else if (route === "account") {
+        head("Account");
+        sheet.append(action("Private drafts on this device", archive));
+        notice.textContent = "Loading account…";
+        const s = await getSession();
+        notice.textContent = "";
         if (s.role === "guest") {
           const username = node("input"),
             password = node("input"),
@@ -504,11 +665,13 @@ export function setupCommunity(
             event.preventDefault();
             sign.disabled = register.disabled = true;
             try {
-              await post("session", {
+              await api("session", {
                 action: event.submitter === register ? "register" : "login",
                 username: username.value,
                 password: password.value,
               });
+              await render();
+              resume();
             } catch (e) {
               notice.textContent = (e as Error).message;
             } finally {
@@ -522,25 +685,56 @@ export function setupCommunity(
             ),
             form,
           );
-          const code = node("input");
-          code.type = "password";
-          code.autocomplete = "off";
-          sheet.append(
-            field("One-time invitation", code),
-            action("Sign in", async () => {
-              await api("session", { code: code.value });
-              code.value = "";
-              await render();
-            }),
-          );
         } else {
           sheet.append(
-            node("p", "Signed in as " + s.role),
+            node("p", (s.username ?? "Legacy account") + " · " + s.role),
             action("Sign out", () => post("session", { logout: true })),
           );
-          if (s.role === "admin")
+          const manage = node("details"),
+            current = node("input"),
+            next = node("input"),
+            name = node("input");
+          current.type = next.type = "password";
+          current.autocomplete = "current-password";
+          next.autocomplete = "new-password";
+          manage.append(node("summary", "Password and account access"));
+          if (s.username) manage.append(field("Current password", current));
+          else manage.append(field("Choose username", name));
+          manage.append(
+            field("New password (12–128 characters)", next),
+            action("Save credentials", () =>
+              post("password", {
+                current: current.value,
+                password: next.value,
+                username: name.value,
+              }),
+            ),
+            node(
+              "p",
+              "No email reset is available. Keep your password in a password manager.",
+            ),
+          );
+          sheet.append(manage);
+          if (s.role === "observer") {
+            const d = node("details"),
+              code = node("input");
+            code.type = "password";
+            d.append(
+              node("summary", "Moderator invitation"),
+              field("Moderator code", code),
+              action("Redeem invitation", () =>
+                post("staff/redeem", { code: code.value }),
+              ),
+            );
+            sheet.append(d);
+          }
+          if (["admin", "moderator"].includes(s.role))
             sheet.append(link("Moderation queue", "moderation"));
-          for (const c of await api<Case[]>("mine")) {
+          if (s.role === "admin") sheet.append(link("Administration", "admin"));
+          sheet.append(node("h2", "My submitted observations"));
+          const mine = await api<Case[]>("mine");
+          if (!mine.length) sheet.append(node("p", "No submissions yet."));
+          for (const c of mine) {
             const row = node("article");
             row.append(caseLink(c), node("p", c.visibility));
             if (c.demo)
@@ -570,7 +764,7 @@ export function setupCommunity(
           node("h2", "Observer privacy"),
           node(
             "p",
-            "Original photos, precise coordinates and capture times are stored on this browser. Clearing site data deletes the private archive. Shared devices can expose local records. Only the reviewed submission copy is sent to the server. Server backups may retain withdrawn records.",
+            "Your observer location is remembered on this device. Change or forget it in Settings. Original photos, precise coordinates and capture times are stored on this browser. Clearing site data deletes the private archive. Shared devices can expose local records. Only the reviewed submission copy is sent to the server. Server backups may retain withdrawn records.",
           ),
           node("h2", "Submission guidelines"),
           node(
@@ -595,10 +789,7 @@ export function setupCommunity(
     }
     if (notice.textContent) sheet.append(action("Retry connection", render));
     const footer = node("footer");
-    footer.append(
-      link("Account and submissions", "account"),
-      link("Privacy, guidelines and methodology", "about"),
-    );
+    footer.append(link("Privacy, guidelines and methodology", "about"));
     sheet.append(footer);
   }
   window.addEventListener("hashchange", () => void render());

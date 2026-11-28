@@ -44,6 +44,19 @@ export async function memberSession(db, input, now) {
           hash,
         );
       }
+      const member = db
+        .prepare("SELECT role FROM accounts WHERE id=?")
+        .get(account);
+      if (
+        member.role === "disabled" ||
+        (!register &&
+          !timingSafeEqual(
+            existing.hash,
+            db.prepare("SELECT hash FROM members WHERE account=?").get(account)
+              .hash,
+          ))
+      )
+        fail(403, "Sign-in unavailable.");
       const token = randomBytes(32).toString("base64url");
       db.prepare("DELETE FROM sessions WHERE expires<=?").run(now);
       db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
@@ -51,7 +64,73 @@ export async function memberSession(db, input, now) {
         account,
         now + 7 * dayMs,
       );
-      return { token, role: "observer" };
+      return { token, role: member.role };
+    });
+  } finally {
+    workers--;
+  }
+}
+
+export async function changePassword(db, account, input, token, now) {
+  if (
+    typeof input.password !== "string" ||
+    input.password.length < 12 ||
+    input.password.length > 128
+  )
+    fail(400, "Use 12–128 characters for your new password.");
+  const old = db.prepare("SELECT * FROM members WHERE account=?").get(account);
+  if (workers >= 2) fail(429, "Try again shortly.");
+  workers++;
+  try {
+    if (
+      old &&
+      (typeof input.current !== "string" ||
+        input.current.length > 128 ||
+        !timingSafeEqual(await derive(input.current, old.salt, 32), old.hash))
+    )
+      fail(403, "Current password is incorrect.");
+    const salt = randomBytes(16),
+      hash = await derive(input.password, salt, 32);
+    transact(db, () => {
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM sessions WHERE hash=? AND account=? AND expires>?",
+          )
+          .get(digest(token), account, now)
+      )
+        fail(401, "Sign in again.");
+      if (old) {
+        if (
+          !db
+            .prepare(
+              "UPDATE members SET salt=?,hash=? WHERE account=? AND hash=?",
+            )
+            .run(salt, hash, account, old.hash).changes
+        )
+          fail(409, "Credentials changed. Sign in again.");
+      } else {
+        const name = String(input.username || "")
+          .trim()
+          .toLowerCase();
+        if (
+          !/^[a-z0-9_]{3,32}$/.test(name) ||
+          db
+            .prepare("SELECT 1 FROM members WHERE username=? OR account=?")
+            .get(name, account)
+        )
+          fail(409, "Choose an available username.");
+        db.prepare("INSERT INTO members VALUES(?,?,?,?)").run(
+          name,
+          account,
+          salt,
+          hash,
+        );
+      }
+      db.prepare("DELETE FROM sessions WHERE account=? AND hash!=?").run(
+        account,
+        digest(token),
+      );
     });
   } finally {
     workers--;

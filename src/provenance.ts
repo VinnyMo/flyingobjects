@@ -4,15 +4,26 @@ type Fix = {
   accuracyM: number | null;
   source: "device" | "manual" | "photo metadata";
 };
+type AreaFix = Pick<Fix, "lat" | "lon" | "accuracyM">;
+async function stateShapes(): Promise<Record<string, number[][][][]>> {
+  return (await import("./catalog/us-states.json", { with: { type: "json" } }))
+    .default;
+}
+export async function geographicRegion(fix: AreaFix | null) {
+  if (!fix) return null;
+  for (const [name, polygons] of Object.entries(await stateShapes()))
+    if (compare(fix, polygons) === "Consistent")
+      return "United States · " + name;
+  return null;
+}
 export async function regionCheck(fix: Fix | null, region: string) {
   const prefix = "United States · ";
   if (!fix || fix.source === "manual" || !region.startsWith(prefix))
     return "Unavailable";
-  const shapes: Record<string, number[][][][]> = (
-    await import("./catalog/us-states.json", { with: { type: "json" } })
-  ).default;
-  const polygons = shapes[region.slice(prefix.length)];
-  if (!polygons) return "Unavailable";
+  const polygons = (await stateShapes())[region.slice(prefix.length)];
+  return polygons ? compare(fix, polygons) : "Unavailable";
+}
+function compare(fix: AreaFix, polygons: number[][][][]) {
   const cos = Math.cos((fix.lat * Math.PI) / 180);
   let inside = false,
     nearest = Infinity;

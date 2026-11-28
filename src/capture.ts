@@ -1,7 +1,12 @@
+import {
+  pendingDraft,
+  setPendingDraft,
+  session as currentSession,
+} from "./session";
 import { photoLocation, validateStill } from "./photo-gps";
-import { regionCheck } from "./provenance";
+import { geographicRegion, regionCheck } from "./provenance";
 import "./capture.css";
-import regions from "../server/regions.json" with { type: "json" };
+import regions from "../server/regions.json";
 import {
   celestialRegion,
   createDraft,
@@ -163,7 +168,7 @@ function publicBlock(utc: string) {
   ];
 }
 function errorMessage(e: unknown) {
-  if(typeof e==="string")return e;
+  if (typeof e === "string") return e;
   return e instanceof Error
     ? e.message
     : "The operation could not be completed.";
@@ -231,7 +236,11 @@ export function createObservationCapture(ui: Integration) {
   async function startCamera() {
     if (stream) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      error(Error("Camera access requires HTTPS and a supported browser. You can import a JPEG or PNG."));
+      error(
+        Error(
+          "Camera access requires HTTPS and a supported browser. You can import a JPEG or PNG.",
+        ),
+      );
       return;
     }
     const ticket = ++sequence;
@@ -513,12 +522,26 @@ export function createObservationCapture(ui: Integration) {
       async () => {
         if (state.value === "Draft") state.value = "Saved";
         await save();
-        status.textContent = "Saved in this browser.";
+        status.textContent = "Saved privately on this device.";
+        const account = tag("a", "Account for public submissions");
+        account.href = "#account";
+        account.onclick = () => ui.panel.close();
+        status.append(" ", account);
       },
       error,
     );
     saveButton.className = "primary";
-    ui.content.append(saveButton);
+    const investigation = tag("details");
+    investigation.append(tag("summary", "Investigation notes"));
+    for (const child of [
+      traits.parentElement,
+      state.parentElement,
+      assessment.parentElement,
+      investigate,
+      astro,
+    ])
+      if (child) investigation.append(child);
+    ui.content.append(investigation, saveButton);
     if (note.receipt)
       ui.content.append(tag("p", "Submitted for review · " + note.receipt));
     else
@@ -618,13 +641,21 @@ export function createObservationCapture(ui: Integration) {
     img.alt = "Public photograph preview";
     previewUrl = URL.createObjectURL(clean);
     img.src = previewUrl;
-    const region = select(["", ...regions], ""),
-      desc = textArea("", 1200),
-      chars = textArea("", 300),
-      assess = textArea("", 500);
+    const draft = note.publicDraft;
+    const suggestedRegion =
+      draft?.region ??
+      (await geographicRegion(note.sky.location).catch(() => null));
+    if (ticket !== page) return;
+    const region = select(
+        ["", ...regions],
+        suggestedRegion ?? "Location withheld",
+      ),
+      desc = textArea(draft?.description ?? "", 1200),
+      chars = textArea(draft?.characteristics ?? "", 300),
+      assess = textArea(draft?.assessment ?? "", 500);
     const quality = select(
       ["Unassessed", "Low", "Moderate", "High"],
-      "Unassessed",
+      draft?.quality ?? "Unassessed",
     );
     const consent = tag("input");
     consent.type = "checkbox";
@@ -632,15 +663,10 @@ export function createObservationCapture(ui: Integration) {
     shareTime.type = "checkbox";
     const day = note.utc.slice(0, 10),
       block = publicBlock(note.utc);
-    const code = tag("input");
-    code.type = "password";
-    code.autocomplete = "off";
-    code.maxLength = 160;
-    const sessionLabel = field("Observer invitation code", code);
-    sessionLabel.hidden = true;
+    shareTime.checked = draft?.shareTime ?? false;
     const form = tag("form");
     region.required = true;
-    desc.required = true;
+
     consent.required = true;
     form.append(
       img,
@@ -658,7 +684,7 @@ export function createObservationCapture(ui: Integration) {
       field("Public identification assessment (optional)", assess),
       field("Evidence quality", quality),
       field("Include broad observation time (" + block + " UTC)", shareTime),
-      sessionLabel,
+
       field(
         "I approve this image and these fields for public display after moderator review.",
         consent,
@@ -678,10 +704,30 @@ export function createObservationCapture(ui: Integration) {
     region.addEventListener("change", () => void updateEvidence());
     void updateEvidence();
     form.append(evidence);
-    const account = tag("a", "Create an observer account or sign in");
-    account.href = "#account";
-    account.onclick = () => ui.panel.close();
-    form.append(account);
+    if (note.description)
+      form.append(
+        button(
+          "Use private description in public preview",
+          () => {
+            desc.value = note.description.slice(0, 1200);
+          },
+          error,
+        ),
+      );
+    async function authenticate() {
+      note.publicDraft = {
+        region: region.value,
+        description: desc.value,
+        characteristics: chars.value,
+        assessment: assess.value,
+        quality: quality.value,
+        shareTime: shareTime.checked,
+      };
+      await updateNote(note);
+      setPendingDraft(note.id);
+      ui.panel.close();
+      location.hash = "account";
+    }
     const publish = tag("button", "Submit for moderation");
     publish.type = "submit";
     publish.className = "primary";
@@ -689,26 +735,35 @@ export function createObservationCapture(ui: Integration) {
       publish,
       button("Back to private review", () => review(note), error),
     );
+    const extra = tag("details");
+    extra.append(tag("summary", "Optional sharing details"));
+    for (const input of [chars, assess, quality, shareTime])
+      if (input.parentElement) extra.append(input.parentElement);
+    form.insertBefore(extra, consent.parentElement);
     ui.content.append(form);
+    publish.disabled = true;
+    const role = await currentSession().catch(() => null);
+    if (ticket !== page) return;
+    if (role?.role === "guest") {
+      consent.required = false;
+      consent.parentElement!.hidden = true;
+      publish.textContent = "Sign in to submit";
+    }
+    publish.disabled = false;
     form.onsubmit = async (event) => {
       event.preventDefault();
       if (publish.disabled || !form.reportValidity()) return;
       publish.disabled = true;
       try {
-        if (!desc.value.trim()) throw Error("Enter a public description.");
-        const session = await api(
-          "session",
-          code.value ? { code: code.value } : {},
-        );
-        if (session.role !== "observer" && session.role !== "admin") {
-          sessionLabel.hidden = false;
-          code.required = true;
-          code.focus();
-          throw Error(
-            "Sign in or create an observer account using the link above, then reopen this saved observation. You can also enter an invitation.",
-          );
+        const session = await fetch("/api/alpha/session");
+        if (!session.ok)
+          throw Error("Account service unavailable. Your draft is saved.");
+        if ((await session.json()).role === "guest") {
+          await authenticate();
+          return;
         }
-        code.value = "";
+        consent.required = true;
+        consent.parentElement!.hidden = false;
         if (!consent.checked) throw Error("Confirm the publication preview.");
         const result = await api(
           "submissions",
@@ -736,6 +791,7 @@ export function createObservationCapture(ui: Integration) {
         if (typeof result.id !== "string" || !result.id)
           throw Error("Server did not return a submission receipt.");
         note.receipt = result.id;
+        delete note.publicDraft;
         await updateNote(note);
         if (ticket === page) {
           await review(note);
@@ -749,6 +805,16 @@ export function createObservationCapture(ui: Integration) {
     };
   }
   return {
+    async resumeSubmission() {
+      const id = pendingDraft();
+      if (!id) return;
+      const note = (await listNotes()).find((n) => n.id === id),
+        blob = await getPhoto(id);
+      if (note && blob && !note.receipt) {
+        await publication(note, blob);
+      }
+      setPendingDraft(null);
+    },
     photoOptions,
     startCamera,
     stopCamera,

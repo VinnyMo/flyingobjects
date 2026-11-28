@@ -54,3 +54,7 @@ curl -I https://flyingobjects.vincentmossman.com/
 ## Public alpha activation
 
 The release preflight checks system Node for SQLite and system Python for Pillow. Only the submission route accepts a 14 MiB JSON envelope, including base64 overhead. Other API requests have an 8 KiB limit. The existing domain-wide rate and connection limits cover uploads. Deployment verifies the public research endpoint in addition to the frontend and backend health. The SQLite database is initialized in the private systemd state directory on first archive access. Rollback restores the previous code and managed Nginx files. Archive backups are separate from deployment backups. [Archive operations](ALPHA_OPERATIONS.md)
+
+## Alpha 3 account migration
+
+Deploy interactively. The release inventories the live role counts, backs up the database before account migration, provisions the single administrator and verifies the new schema before restarting the service. The backend is briefly offline during the one-time backup and credential prompt. Other virtual hosts remain online. If activation fails after a committed migration, the deployment rollback restores the earlier program and configuration. The private pre-migration snapshot is available for operator-controlled data recovery. Review any subsequent writes before restoring a snapshot. [Provisioning and recovery](ACCOUNTS.md)

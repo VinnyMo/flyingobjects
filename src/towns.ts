@@ -12,7 +12,7 @@ let loading: Promise<void> | undefined;
 export async function loadTownCatalog() {
   if (!loading)
     loading = (async () => {
-      const response = await fetch("/towns-v1.tsv.gz");
+      const response = await fetch("/towns-v1.tsv.gz",{cache:"force-cache"});
       if (!response.ok) throw new Error("Town catalog unavailable");
       const bytes = new Uint8Array(await response.arrayBuffer());
       const stream = new Blob([bytes]).stream();

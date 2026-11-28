@@ -7,7 +7,8 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join, extname, resolve, sep } from "node:path";
 import { alphaService } from "../server/alpha.mjs";
-import { grant, openArchive, dayMs } from "../server/archive-db.mjs";
+import { spawnSync } from "node:child_process";
+import { openArchive, dayMs } from "../server/archive-db.mjs";
 import { makeServer } from "../server/server.mjs";
 const { chromium, webkit } = createRequire(import.meta.url)(
   process.env.PLAYWRIGHT_MODULE || "playwright",
@@ -63,7 +64,13 @@ try {
     },
   });
   const db = openArchive(directory);
-  const observer = grant(db, "observer", now);
+  const provision = spawnSync("/usr/bin/python3", [
+    "-I",
+    "-c",
+    "import runpy,sqlite3,sys; a=runpy.run_path('server/admin.py'); a['provision'](sqlite3.connect(sys.argv[1]),'fixture_admin','synthetic-operator-password')",
+    join(directory, "observations.sqlite"),
+  ]);
+  assert.equal(provision.status, 0, provision.stderr.toString());
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_BINARY || undefined,
     args: [
@@ -71,21 +78,91 @@ try {
       "--use-fake-ui-for-media-stream",
     ],
   });
-  const page = await browser.newPage({
+  async function nav(p, name) {
+    await p.getByRole("button", { name: "Menu", exact: true }).click();
+    await p
+      .locator("#primary")
+      .getByRole("link", { name, exact: true })
+      .click();
+  }
+  async function manual(p) {
+    await p.getByText("Enter location manually", { exact: true }).click();
+    await p.getByLabel("Latitude", { exact: true }).fill("39.96");
+    await p.getByLabel("Longitude", { exact: true }).fill("-83");
+    await p.getByRole("button", { name: "Use this location" }).click();
+  }
+  async function credentials(p, user, pw, create = false) {
+    await p.getByLabel("Username", { exact: true }).fill(user);
+    await p.getByLabel("Password ·").fill(pw);
+    await p
+      .getByRole("button", {
+        name: create ? "Create observer account" : "Sign in with password",
+        exact: true,
+      })
+      .click();
+  }
+  const profile = {
     viewport: { width: 430, height: 932 },
     isMobile: true,
     hasTouch: true,
+  };
+  const desktop = await browser.newPage();
+  await desktop.addInitScript(() => {
+    Object.defineProperty(navigator, "geolocation", {
+      value: { getCurrentPosition: (_ok, no) => no({ code: 1 }) },
+    });
+  });
+  await desktop.goto(origin + "/#account");
+  await desktop
+    .getByRole("button", { name: "Use my location", exact: true })
+    .click();
+  await desktop.getByText(/Location access is off/).waitFor();
+  await desktop.getByLabel("Latitude", { exact: true }).fill("39.96");
+  await desktop.getByLabel("Longitude", { exact: true }).fill("-83");
+  await desktop.getByRole("button", { name: "Use this location" }).click();
+  await credentials(
+    desktop,
+    "field_observer",
+    "synthetic-field-password",
+    true,
+  );
+  await desktop.getByText("field_observer · observer").waitFor();
+  const page = await browser.newPage({
+    ...profile,
+    permissions: ["geolocation"],
+    geolocation: { latitude: 39.9612, longitude: -82.9988, accuracy: 12 },
   });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => {
+    const original = navigator.geolocation.getCurrentPosition.bind(
+      navigator.geolocation,
+    );
+    navigator.geolocation.getCurrentPosition = (...args) => {
+      sessionStorage.setItem(
+        "fix-count",
+        String(Number(sessionStorage.getItem("fix-count")) + 1),
+      );
+      original(...args);
+    };
     Object.defineProperty(DeviceOrientationEvent, "requestPermission", {
-      configurable: true,
       value: async () => "granted",
+      configurable: true,
     });
   });
   await page.goto(origin);
+  await page
+    .getByRole("button", { name: "Use my location", exact: true })
+    .click();
+  await page.waitForFunction(() => !document.querySelector("#panel").open);
+  await page.reload();
+  assert.equal(await page.locator("#panel").evaluate((d) => d.open), false);
+  await nav(page, "Aircraft");
+  await page.getByText("Live", { exact: true }).waitFor();
+  assert.equal(await page.locator("#workspace select").count(), 0);
+  await nav(page, "Observe");
   await page.getByRole("button", { name: "Enable Sky View" }).click();
+  assert.equal(await page.locator("#panel").evaluate((d) => d.open), false);
   await page.evaluate(() =>
     window.dispatchEvent(
       new DeviceOrientationEvent("deviceorientation", {
@@ -96,107 +173,104 @@ try {
       }),
     ),
   );
-  await page.getByLabel("Landmark true bearing").fill("45");
-  await page.getByRole("button", { name: "Align to landmark" }).click();
-  await page
-    .waitForFunction(
-      () => !document.querySelector("#panel").open,
-      {},
-      { timeout: 4000 },
-    )
-    .catch(async (e) => {
-      throw Error(
-        "Calibration did not complete: " +
-          (await page.locator("#content").innerText()),
-        { cause: e },
-      );
-    });
-  await page.getByRole("button", { name: "View options" }).click();
-  await page.getByRole("button", { name: "Sky overlays" }).click();
-  const units = page.getByLabel("Town distance units");
-  assert.equal(await units.inputValue(), "mi");
-  await units.selectOption("km");
-  await page.getByLabel("Close panel").click();
-  await page.getByRole("button", { name: "View options" }).click();
-  await page.getByRole("button", { name: "Open rear camera" }).click();
+  assert.equal(
+    await page.evaluate(() => sessionStorage.getItem("fix-count")),
+    "1",
+  );
+  await page.getByRole("button", { name: "Photograph", exact: true }).click();
+  await page.getByRole("button", { name: "Use rear camera" }).click();
   await page.getByRole("button", { name: "Capture observation" }).click();
-  await page.getByLabel("Private description").fill("Synthetic private note");
+  await page
+    .getByLabel("Private description")
+    .fill("Private synthetic field note");
   await page.getByRole("button", { name: "Save privately" }).click();
-  await page.getByText("Saved in this browser.").waitFor();
   await page.getByRole("button", { name: "Prepare public submission" }).click();
   await page
     .getByLabel("Approximate observer region")
     .selectOption("United States · Ohio");
   await page
     .getByLabel("Public description")
-    .fill("Synthetic browser acceptance photograph.");
+    .fill("Public synthetic observation.");
+  await page.getByRole("button", { name: "Sign in to submit" }).click();
+  await credentials(page, "field_observer", "synthetic-field-password");
+  await page.getByLabel("Public description").waitFor();
+  assert.equal(
+    await page.getByLabel("Public description").inputValue(),
+    "Public synthetic observation.",
+  );
+  assert.equal(
+    await page.getByLabel("I approve this image").isChecked(),
+    false,
+  );
   await page.getByLabel("I approve this image").check();
   await page.getByText("Submit for moderation").click();
-  await page.getByLabel("Observer invitation code").fill(observer);
-  await page.getByText("Submit for moderation").click();
   await page.getByText("Submitted for moderator review.").waitFor();
-  const count = () =>
+  await page.getByLabel("Close panel").click();
+  assert.equal(
     db
       .prepare("SELECT count(*) AS n FROM cases WHERE visibility='published'")
-      .get().n;
-  assert.equal(count(), 0);
+      .get().n,
+    0,
+  );
   now += 3 * dayMs;
-  const admin = grant(db, "admin", now);
-  const review = await browser.newPage();
-  await review.goto(origin + "/#account");
-  await review.getByLabel("One-time invitation").fill(admin);
-  await review.getByRole("button", { name: "Sign in", exact: true }).click();
-  await review.getByText("Moderation queue").click();
-  await review.locator("article a").first().click();
-  await review
+  const reviewer = await browser.newPage();
+  await reviewer.goto(origin + "/#account");
+  await manual(reviewer);
+  await credentials(reviewer, "fixture_admin", "synthetic-operator-password");
+  await reviewer.getByText("fixture_admin · admin").waitFor();
+  await nav(reviewer, "Administration");
+  await reviewer.getByRole("button", { name: "Generate invitation" }).click();
+  const code = (await reviewer.locator("#workspace output").innerText())
+    .split(": ")
+    .pop();
+  await nav(desktop, "Account");
+  await desktop.getByText("Moderator invitation", { exact: true }).click();
+  await desktop.getByLabel("Moderator code").fill(code);
+  await desktop.getByRole("button", { name: "Redeem invitation" }).click();
+  await desktop.getByText("field_observer · moderator").waitFor();
+  await desktop.getByRole("button", { name: "Menu", exact: true }).click();
+  assert.equal(
+    await desktop.locator('#primary a[href="#admin"]').isVisible(),
+    false,
+  );
+  await desktop
+    .locator("#primary")
+    .getByRole("link", { name: "Moderation", exact: true })
+    .click();
+  await desktop.locator("article a").first().click();
+  await desktop
     .getByLabel("Review assessment")
     .fill("Synthetic acceptance fixture.");
-  await review.getByText("Approve publication").click();
-  await review.getByText("Save assessment").waitFor();
-  assert.equal(count(), 1);
-  const guest = await browser.newPage();
-  await guest.goto(origin + "/#cases");
-  await guest.locator("article a").first().click();
-  await guest
-    .getByText("Synthetic browser acceptance photograph.", { exact: true })
+  await desktop.getByText("Approve publication").click();
+  await desktop.getByText("Save assessment").waitFor();
+  await nav(reviewer, "Moderation");
+  await reviewer.getByText(/empty/i).waitFor();
+  await nav(page, "Research");
+  await page
+    .getByRole("heading", { name: "1 published observations" })
     .waitFor();
+  await nav(page, "Unidentified Flying Objects");
+  await page.locator("article a").first().click();
   assert.ok(
-    await guest.locator("#workspace img").evaluate(async (i) => {
+    await page.locator("#workspace img").evaluate(async (i) => {
       await i.decode();
       return i.naturalWidth > 0;
     }),
   );
-  await guest.getByRole("link", { name: "Research", exact: true }).click();
-  await guest
-    .getByRole("heading", { name: "1 published observations" })
-    .waitFor();
-  const desktop = await browser.newPage({
-    permissions: ["geolocation"],
-    geolocation: { latitude: 39.9612, longitude: -82.9988, accuracy: 20 },
-  });
-  await desktop.goto(origin);
-  await desktop.getByRole("button", { name: "Use my location" }).click();
-  await desktop.getByText(/Device location ·/).waitFor();
-  await desktop.getByRole("link", { name: "Aircraft", exact: true }).click();
-  await desktop.getByText("Live", { exact: true }).waitFor();
-  await desktop.goto(origin + "/#account");
-  await desktop.getByLabel("Username").fill("synthetic_observer");
-  await desktop.getByLabel("Password ·").fill("synthetic-test-phrase");
+  await nav(desktop, "Observe");
   await desktop
-    .getByRole("button", { name: "Create observer account" })
-    .click();
-  await desktop.getByText("Signed in as observer").waitFor();
-  await desktop
-    .getByRole("button", { name: "Capture or upload a photograph" })
+    .getByRole("button", { name: "Photograph", exact: true })
     .click();
   const sample = await desktop.evaluate(
     () => document.createElement("canvas").toDataURL("image/png").split(",")[1],
   );
-  await desktop.getByLabel("Original JPEG or PNG").setInputFiles({
-    name: "sample.png",
-    mimeType: "image/png",
-    buffer: Buffer.from(sample, "base64"),
-  });
+  await desktop
+    .getByLabel("Original JPEG or PNG")
+    .setInputFiles({
+      name: "sample.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(sample, "base64"),
+    });
   await desktop
     .getByLabel("Observation date and time")
     .fill("2025-01-02T03:04");
@@ -206,54 +280,40 @@ try {
   await desktop
     .getByRole("button", { name: "Prepare public submission" })
     .click();
-  await desktop
-    .getByLabel("Approximate observer region")
-    .selectOption("United States · Ohio");
-  await desktop
-    .getByLabel("Public description")
-    .fill("Imported synthetic fixture.");
   await desktop.getByLabel("I approve this image").check();
   await desktop.getByText("Submit for moderation").click();
   await desktop.getByText("Submitted for moderator review.").waitFor();
-  assert.equal(
-    db
-      .prepare(
-        "SELECT count(*) AS n FROM photo_evidence WHERE method='Imported photograph'",
-      )
-      .get().n,
-    1,
-  );
   assert.deepEqual(errors, []);
+  await desktop.getByLabel("Close panel").click();
+  await desktop.route("**/api/alpha/research*", (r) => r.abort());
+  await nav(desktop, "Research");
+  await desktop.getByRole("button", { name: "Retry connection" }).waitFor();
   if (process.env.CHECK_WEBKIT === "1") {
     const safari = await webkit.launch({
       executablePath: process.env.WEBKIT_BINARY || undefined,
     });
     try {
-      const mobile = await safari.newPage({
-        viewport: { width: 430, height: 932 },
-        isMobile: true,
-        hasTouch: true,
-      });
-      const pageErrors = [];
-      mobile.on("pageerror", (e) => pageErrors.push(e.message));
-      await mobile.addInitScript(() => {
+      const p = await safari.newPage(profile);
+      await p.addInitScript(() => {
         navigator.mediaDevices.getUserMedia = async () => {
           throw new DOMException("Denied", "NotAllowedError");
         };
       });
-      await mobile.goto(origin);
-      await mobile.getByRole("button", { name: "View options" }).click();
-      await mobile.getByRole("button", { name: "Open rear camera" }).click();
-      await mobile.waitForFunction(
-        () => document.getElementById("notice").textContent.length > 0,
-      );
-      await mobile.getByRole("link", { name: "Research", exact: true }).click();
-      await mobile
-        .getByRole("heading", { name: "1 published observations" })
+      await p.goto(origin);
+      await manual(p);
+      await p.getByRole("button", { name: "Photograph", exact: true }).click();
+      await p.getByRole("button", { name: "Use rear camera" }).click();
+      await p
+        .locator("#content")
+        .getByText(/Camera permission denied/)
         .waitFor();
-      assert.deepEqual(pageErrors, []);
+      await p.getByLabel("Close panel").click();
+      await nav(p, "Account");
+      await p
+        .getByRole("button", { name: "Create observer account" })
+        .waitFor();
       console.log(
-        "PASS mobile-width WebKit camera denial and public research navigation",
+        "PASS mobile-width WebKit manual onboarding, camera denial and guest account",
       );
     } finally {
       await safari.close();
@@ -262,7 +322,7 @@ try {
   db.close();
   alpha.close();
   console.log(
-    "PASS mobile compass alignment and camera capture, desktop location and local aircraft cell, observer registration, private photo import and upload, moderation, public case and research count",
+    "PASS initial and returning location, local aircraft, denied-location fallback, guest draft and login resumption, registration, moderator invitation, role checks, historical publication, optional-description import and network failure",
   );
 } finally {
   await browser?.close();

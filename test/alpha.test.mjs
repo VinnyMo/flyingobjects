@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
+import {randomBytes,randomUUID} from "node:crypto";
+import {digest} from "../server/archive-db.mjs";
 
 import { alphaService } from "../server/alpha.mjs";
 import { dayMs, grant, openArchive } from "../server/archive-db.mjs";
@@ -59,6 +61,7 @@ function harness(t,options={}) {
   }
 
   async function signIn(role) {
+    if(role==="admin"){const id=randomUUID(),token=randomBytes(32).toString("base64url");db.prepare("INSERT INTO accounts VALUES(?,?)").run(id,role);db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(digest(token),id,now+7*dayMs);return {cookie:"__Host-fo_session="+token};}
     const code = grant(db, role, now);
     const { headers, payload } = await request("session", { body: { code } });
     assert.equal(payload.role, role);
@@ -248,7 +251,8 @@ test("observers register and return using a password without gaining moderator r
   const {db,request}=harness(t);
   const credentials={username:"Night_Owl",password:"synthetic-long-password"};
   assert.deepEqual((await request("session")).payload,{role:"guest"});
-  const result=await request("session",{body:{...credentials,action:"register",role:"admin"}});
+  await request("session",{body:{...credentials,action:"register",role:"admin"},status:400});
+  const result=await request("session",{body:{...credentials,action:"register"}});
   const cookie=result.headers.get("set-cookie").split(";")[0];
   assert.equal((await request("session",{cookie})).payload.role,"observer");
   await request("moderation",{cookie,status:403});
@@ -266,4 +270,36 @@ test("moderators see duplicate and location evidence, and acknowledge a mismatch
   assert.equal((await request(route,{cookie:owner})).payload.evidence,undefined);
   await request(route+"/moderate",{cookie:admin,body:{action:"approve"},status:409});
   await request(route+"/moderate",{cookie:admin,body:{action:"approve",reviewMismatch:true,assessment:"Manually reviewed region discrepancy."}});
+});
+
+test("administrator controls moderator lifecycle, permissions and audit",async t=>{
+  const {request,db,signIn,advance}=harness(t);
+  const admin=(await signIn("admin")).cookie,observer=(await signIn("observer")).cookie;
+  const issue=async()=>(await request("staff/invite",{cookie:admin,body:{}})).payload;
+  await request("staff/invite",{cookie:observer,body:{},status:403});
+  const revoked=await issue();assert.ok(!JSON.stringify((await request("staff",{cookie:admin})).payload).includes(revoked.code));
+  await request("staff/revoke",{cookie:admin,body:{id:revoked.id}});
+  const redeem=(code,status=200,cookie=observer)=>request("staff/redeem",{cookie,body:{code},status});
+  await redeem(revoked.code,400);await redeem("invalid",400);
+  const expired=await issue();advance(dayMs+1);await redeem(expired.code,400);
+  const accepted=await issue();await redeem(accepted.code);
+  await redeem(accepted.code,400,(await signIn("observer")).cookie);
+  await request("moderation",{cookie:observer});
+  await request("staff",{cookie:observer,status:403});
+  await request("staff/invite",{cookie:observer,body:{},status:403});
+  const id=db.prepare("SELECT id FROM accounts WHERE role='moderator'").get().id;
+  await request("staff/account",{cookie:admin,body:{id,role:"admin"},status:400});
+  await request("staff/account",{cookie:admin,body:{id,role:"observer"}});
+  await request("moderation",{cookie:observer,status:401});
+  assert.ok((await request("staff",{cookie:admin})).payload.audit.some(a=>a.action==="redeem moderator invitation"));
+});
+test("password change keeps account and invalidates other sessions",async t=>{
+  const {request}=harness(t),user={username:"returner",password:"original-synthetic-password"};
+  const signin=async(action)=> (await request("session",{body:{action,...user}})).headers.get("set-cookie").split(";")[0];
+  const first=await signin("register"),second=await signin("login");
+  await request("password",{cookie:first,body:{current:"wrong",password:"changed-synthetic-password"},status:403});
+  await request("password",{cookie:first,body:{current:user.password,password:"changed-synthetic-password"}});
+  await request("mine",{cookie:second,status:401});await request("mine",{cookie:first});
+  await request("session",{body:{action:"login",...user},status:403});
+  user.password="changed-synthetic-password";await signin("login");
 });

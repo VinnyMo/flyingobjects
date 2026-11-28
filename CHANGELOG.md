@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.3
+
+- Unified location onboarding, cached fixes, settings, local aircraft counts and navigation. Orientation and camera requests follow their own user actions.
+- Added guest draft resumption after sign-in, optional public descriptions and sharing details, and lazy-loaded capture and community screens.
+- Added one backend-provisioned administrator, moderator invitations for existing accounts, self-service password changes, role management and a private audit log. The first deployment inventories roles and verifies a database backup before migration.
+
+
 ## 0.9.0-alpha.2
 
 - Added self-service observer accounts, desktop browser location, live compass calibration, ground-side town labels with bearing arrows and local area aircraft counts.

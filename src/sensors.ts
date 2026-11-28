@@ -54,6 +54,7 @@ type SensorClass = {
   requestPermission?: (absolute?: boolean) => Promise<string>;
 };
 
+let permissionGranted = false;
 export function enableSensors(
   onPose: (
     heading: number,
@@ -61,13 +62,6 @@ export function enableSensors(
     roll: number,
     accuracy: number | null,
     reference: string,
-  ) => void,
-  onLocation: (
-    lat: number,
-    lon: number,
-    alt: number | null,
-    accuracy: number,
-    timestamp: number,
   ) => void,
   onStatus: (message: string) => void,
 ): () => void {
@@ -77,18 +71,15 @@ export function enableSensors(
   }
 
   let active = true;
-  let locationMessage = "Locating…",
-    poseMessage = "Waiting for orientation…",
+  let poseMessage = "Waiting for orientation…",
     lastMessage = "";
-  let watch: number | undefined,
-    locationTimer: number | undefined,
-    poseTimer: number | undefined;
+  let poseTimer: number | undefined;
   let lastReading: SafariReading | undefined,
     magneticOffset: number | undefined;
   let absoluteAt = -Infinity;
 
   function announce() {
-    const message = [poseMessage, locationMessage].join(" · ");
+    const message = poseMessage;
     if (active && message !== lastMessage) onStatus(message);
     lastMessage = message;
   }
@@ -160,6 +151,7 @@ export function enableSensors(
       announce();
       return;
     }
+    permissionGranted = true;
     window.addEventListener("deviceorientationabsolute", reading);
     window.addEventListener("deviceorientation", reading);
     screen.orientation?.addEventListener("change", render);
@@ -174,7 +166,8 @@ export function enableSensors(
   ).DeviceOrientationEvent;
   try {
     // Safari consumes transient activation. Call synchronously before any await.
-    if (sensor?.requestPermission)
+    if (permissionGranted) listen("granted");
+    else if (sensor?.requestPermission)
       void sensor.requestPermission(true).then(listen, () => listen("denied"));
     else if (sensor) listen("granted");
     else poseMessage = "Orientation unavailable. Drag to look around.";
@@ -182,64 +175,10 @@ export function enableSensors(
     listen("denied");
   }
 
-  try {
-    if (!navigator.geolocation)
-      locationMessage = "Location unavailable. Use manual location.";
-    else
-      watch = navigator.geolocation.watchPosition(
-        (position) => {
-          if (!active) return;
-          const age = Date.now() - position.timestamp;
-          const { latitude, longitude, altitude, accuracy } = position.coords;
-          if (!Number.isFinite(age) || age < -5000 || age > 60_000) {
-            locationMessage = "Location reading expired. Use manual location.";
-          } else if (
-            ![latitude, longitude, accuracy].every(Number.isFinite) ||
-            Math.abs(latitude) > 90 ||
-            Math.abs(longitude) > 180 ||
-            accuracy < 0 ||
-            accuracy > 5000
-          ) {
-            locationMessage = "Location too uncertain. Use manual location.";
-          } else {
-            onLocation(
-              latitude,
-              longitude,
-              Number.isFinite(altitude) ? altitude : null,
-              accuracy,
-              position.timestamp,
-            );
-            locationMessage = `Location ±${Math.round(accuracy)} m`;
-            window.clearTimeout(locationTimer);
-            locationTimer = window.setTimeout(
-              () => {
-                locationMessage = "Last location is over one minute old.";
-                announce();
-              },
-              60_000 - Math.max(0, age),
-            );
-          }
-          announce();
-        },
-        (error) => {
-          window.clearTimeout(locationTimer);
-          locationMessage =
-            error.code === 1
-              ? "Location denied. Use manual location."
-              : "Location unavailable. Use manual location.";
-          announce();
-        },
-        { maximumAge: 15_000, timeout: 15_000, enableHighAccuracy: true },
-      );
-  } catch {
-    locationMessage = "Location unavailable. Use manual location.";
-  }
   announce();
   return () => {
     active = false;
-    if (watch !== undefined) navigator.geolocation.clearWatch(watch);
     window.clearTimeout(poseTimer);
-    window.clearTimeout(locationTimer);
     window.removeEventListener("deviceorientationabsolute", reading);
     window.removeEventListener("deviceorientation", reading);
     screen.orientation?.removeEventListener("change", render);

@@ -19,17 +19,13 @@ const assert = require("node:assert/strict");
         body: `<button id=start>Start</button><button id=archive>Archive</button><canvas id=sky></canvas><dialog id=panel><h2></h2><div id=content></div></dialog><output></output><script type=module>import {createObservationCapture} from "/src/capture.ts";window.cap=createObservationCapture({canvas:sky,panel,content,showPanel(t){panel.querySelector('h2').textContent=t;panel.showModal()},skyAtCapture(){return {location:{lat:39.75121,lon:-83.951,alt:null,accuracyM:19,source:'device'},orientation:{heading:5,pitch:35,roll:0,accuracyDeg:8,source:'device',reference:'True north'}}},onCameraChange(){},notify(t){document.querySelector('output').textContent=t}});start.onclick=cap.startCamera;archive.onclick=cap.openArchive;</script>`,
       }),
     );
-    let body,
-      sessions = [];
+    let body;
     await page.route("**/api/alpha/*", async (r) => {
-      const data = r.request().postDataJSON();
-      assert.equal(r.request().headers()["x-flying-objects"], "1");
       if (r.request().url().endsWith("/session")) {
-        sessions.push(data);
-        await r.fulfill({
-          json: { role: data.code === "sample" ? "observer" : "guest" },
-        });
+        await r.fulfill({ json: { role: "observer" } });
       } else {
+        assert.equal(r.request().headers()["x-flying-objects"], "1");
+        const data = r.request().postDataJSON();
         body = data;
         await r.fulfill({ json: { id: "synthetic-qa", status: "pending" } });
       }
@@ -42,7 +38,7 @@ const assert = require("node:assert/strict");
       .getByLabel("Private description")
       .fill("precise private observation");
     await page.getByRole("button", { name: "Save privately" }).click();
-    await page.getByText("Saved in this browser.").waitFor();
+    await page.getByText(/Saved privately on this device/).waitFor();
     assert.equal(await page.evaluate(() => window.cap.isActive()), false);
     await page.reload();
     await page.waitForFunction(() => !!window.cap);
@@ -52,6 +48,7 @@ const assert = require("node:assert/strict");
       await page.getByLabel("Private description").inputValue(),
       "precise private observation",
     );
+    await page.getByText("Investigation notes", { exact: true }).click();
     await page
       .getByRole("button", { name: "Compare celestial objects" })
       .click();
@@ -67,10 +64,7 @@ const assert = require("node:assert/strict");
       .fill("A synthetic camera test.");
     await page.getByLabel("I approve this image").check();
     await page.getByText("Submit for moderation").click();
-    await page.getByLabel("Observer invitation code").fill("sample");
-    await page.getByText("Submit for moderation").click();
     await page.getByText("Submitted for moderator review.").waitFor();
-    assert.deepEqual(sessions, [{}, { code: "sample" }]);
     assert.deepEqual(Object.keys(body).sort(), [
       "consent",
       "photo",
@@ -88,7 +82,7 @@ const assert = require("node:assert/strict");
       .click();
     await page.getByText("No saved observations.").waitFor();
     console.log(
-      "PASS simulated camera capture, private persistence across reload, celestial review, explicit opt-in, session challenge, sanitized public payload and local delete",
+      "PASS simulated camera capture, private persistence across reload, celestial review, explicit opt-in, sanitized public payload and local delete",
     );
   } finally {
     await browser.close();

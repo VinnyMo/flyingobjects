@@ -17,7 +17,7 @@ export function associationReasons(a, b, now) {
     b.visibility !== "published" ||
     !historical(a.day, now) ||
     !historical(b.day, now) ||
-    a.region !== b.region ||
+    a.region === "Location withheld" || a.region !== b.region ||
     a.day !== b.day ||
     !a.timeBlock ||
     a.timeBlock !== b.timeBlock

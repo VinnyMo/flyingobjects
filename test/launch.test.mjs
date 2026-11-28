@@ -47,7 +47,7 @@ test("deployed entry point serves health through the current release symlink", a
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {
       status: "ok",
-      version: "0.9.0-alpha.2",
+      version: "0.9.0-alpha.3",
       regionalProvider: "FlyItalyADSB",
     });
     return;

@@ -124,6 +124,25 @@ else
   chown -R root:root "$release"
   find "$release" -type d -exec chmod 0755 {} +
   find "$release" -type f -exec chmod 0644 {} +
+fi
+# Inventory and take a verified snapshot before the first role migration.
+state=/var/lib/flyingobjects
+install -d -o "$app" -g "$app" -m 0700 "$state"
+operator=(runuser -u "$app" -- env STATE_DIRECTORY="$state" /usr/bin/python3 -I "$release/server/admin.py")
+if ! "${operator[@]}" migrated; then
+  "${operator[@]}" inspect
+  if (( was_active )); then systemctl stop "$app.service"; fi
+  if [[ -f $state/observations.sqlite ]]; then
+    /usr/bin/python3 -I "$repo/scripts/alpha-backup.py" "$backup/pre-account-migration.sqlite"
+  fi
+  if ! "${operator[@]}" ready; then "${operator[@]}" setup; fi
+  runuser -u "$app" -- /usr/bin/node --input-type=module -e 'const {openArchive}=await import(process.argv[1]);openArchive(process.argv[2]).close()' "$release/server/archive-db.mjs" "$state"
+  "${operator[@]}" migrated || die "Administrator setup incomplete."
+  unit_migration=1
+else
+  unit_migration=0
+fi
+if (( release_changed )); then
   ln -s "$release" "$release.next"
   mv -Tf "$release.next" "$base/current"
 fi
@@ -165,7 +184,7 @@ if ! cmp -s "$backup/new-unit" "$unit"; then
   systemctl daemon-reload
 fi
 if [[ $was_enabled == 0 ]]; then systemctl enable "$app.service"; fi
-if [[ $unit_changed == 1 || $release_changed == 1 || $was_active == 0 ]]; then
+if [[ $unit_migration == 1 || $unit_changed == 1 || $release_changed == 1 || $was_active == 0 ]]; then
   systemctl restart "$app.service"
 fi
 fetch() { curl --noproxy '*' --fail --silent --show-error --max-time 12 "$@"; }

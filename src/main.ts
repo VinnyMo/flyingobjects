@@ -1,6 +1,6 @@
-import { browserFix } from "./location";
-import { createObservationCapture, type CaptureSky } from "./capture";
-import { setupCommunity } from "./community";
+import { locationState } from "./location";
+import type { CaptureSky } from "./capture";
+import { pendingDraft, session } from "./session";
 import "./style.css";
 import { enableSensors } from "./sensors";
 import { basis, project, rad, wrap } from "./sky";
@@ -19,9 +19,12 @@ const canvas = el<HTMLCanvasElement>("sky"),
   ctx = canvas.getContext("2d")!,
   panel = el<HTMLDialogElement>("panel"),
   content = el("content");
-let observer: Place = { lat: 45, lon: 9, alt: 0 },
-  locationSource = "Reference location",
-  manualLocation = false;
+function place(): Place {
+  const v = locationState.current;
+  return v
+    ? { lat: v.lat, lon: v.lon, alt: v.alt ?? 0 }
+    : { lat: 45, lon: 9, alt: 0 };
+}
 let heading = 0,
   pitch = 9,
   roll = 0,
@@ -42,11 +45,11 @@ let w = 0,
   h = 0,
   pixelRatio = 0;
 let outside = false,
-  sensorTime = 0,
-  locationTime = 0;
-let deviceLocation: CaptureSky["location"] = null,
-  devicePose: CaptureSky["orientation"] = null;
-const capture = createObservationCapture({
+  sensorTime = 0;
+let devicePose: CaptureSky["orientation"] = null;
+const captureUI: Parameters<
+  typeof import("./capture").createObservationCapture
+>[0] = {
   canvas,
   panel,
   content,
@@ -59,10 +62,11 @@ const capture = createObservationCapture({
     previousFrame = "";
   },
   skyAtCapture: () => ({
-    location: manualLocation
-      ? { ...observer, accuracyM: null, source: "manual" }
-      : Date.now() - locationTime <= 60000
-        ? deviceLocation
+    location:
+      locationState.current &&
+      (locationState.current.source === "manual" ||
+        Date.now() - locationState.current.timestamp < 300000)
+        ? locationState.current
         : null,
     orientation: devicePose
       ? Date.now() - sensorTime < 10000
@@ -77,7 +81,18 @@ const capture = createObservationCapture({
           reference: "Manual view bearing",
         },
   }),
-});
+};
+let camera:
+    ReturnType<typeof import("./capture").createObservationCapture> | undefined,
+  loadingCamera: Promise<NonNullable<typeof camera>> | undefined;
+function getCamera() {
+  return (loadingCamera ??= import("./capture")
+    .then((m) => (camera = m.createObservationCapture(captureUI)))
+    .catch((err) => {
+      loadingCamera = undefined;
+      throw err;
+    }));
+}
 const compass = (a: number) =>
   ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(wrap(a) / 45) % 8];
 function resize() {
@@ -96,14 +111,14 @@ function frame() {
   if (!w || !h) resize();
   const now = Date.now();
   if (!snapshot || Math.abs(now - overlayTime) >= 5000) {
-    snapshot = skySnapshot(observer, new Date(now), layers);
+    snapshot = skySnapshot(place(), new Date(now), layers);
     overlayTime = now;
   }
   frameId = requestAnimationFrame(frame);
   const view = [heading, pitch, roll, w, h, pixelRatio, overlayTime].join("/");
   if (view !== regionView && now - regionTime >= 150) {
     el("sky-region").textContent = layers.regions
-      ? (regionAt(observer, new Date(now), heading, pitch) ?? "")
+      ? (regionAt(place(), new Date(now), heading, pitch) ?? "")
       : "";
     regionView = view;
     regionTime = now;
@@ -180,56 +195,45 @@ function show(title: string, type: string) {
   el("title").textContent = title;
   if (!panel.open) panel.showModal();
 }
-async function locate() {
-  el("notice").textContent = "Requesting browser location…";
-  try {
-    const fix = await browserFix(),
-      {
-        latitude: lat,
-        longitude: lon,
-        altitude: alt,
-        accuracy: accuracyM,
-      } = fix.coords;
-    manualLocation = false;
-    observer = { lat, lon, alt: alt ?? 0 };
-    deviceLocation = { lat, lon, alt, accuracyM, source: "device" };
-    locationTime = fix.timestamp;
-    overlayTime = 0;
-    locationSource = "Device location";
-    showLocation();
-    if (panel.open && panelType === "settings") panel.close();
-    el("notice").textContent =
-      "Location updated · ±" + Math.round(accuracyM) + " m";
-  } catch (e) {
-    el("notice").textContent = (e as Error).message;
-    if (panel.open && panelType === "settings")
-      content.prepend(document.createTextNode((e as Error).message));
-  }
-}
 function settings() {
-  show("Observer settings", "settings");
+  show(
+    locationState.current ? "Observer location" : "Where are you observing?",
+    "location",
+  );
+  const v = locationState.current;
   content.innerHTML =
-    '<p>The sky uses the current time and these observer coordinates. Captured observations can retain these coordinates in your private browser archive.</p><form><label>Latitude (degrees)<input name="lat" type="number" min="-90" max="90" step="any" required></label><label>Longitude (degrees)<input name="lon" type="number" min="-180" max="180" step="any" required></label><label>Ellipsoid altitude (m)<input name="alt" type="number" min="-500" max="10000" step="any" required></label><label>True heading correction (degrees)<input name="offset" type="number" min="-360" max="360" step="any" required></label><button class="primary">Apply settings</button></form>';
-  const request = document.createElement("button");
-  request.textContent = "Use browser location";
-  request.onclick = () => void locate();
-  content.prepend(request);
+    '<p>Your location sets the sky, nearby aircraft and town bearings. Precise coordinates stay on this device.</p><button class="primary" id="acquire">Use my location</button><p id="loc-status" role="status"></p><details id="manual-location"><summary>Enter location manually</summary><form><label>Latitude<input name="lat" type="number" required min="-90" max="90" step="any"></label><label>Longitude<input name="lon" type="number" required min="-180" max="180" step="any"></label><label>Altitude in meters (optional)<input name="alt" type="number" step="any"></label><button>Use this location</button></form></details>';
+  const btn = el<HTMLButtonElement>("acquire"),
+    msg = el("loc-status"),
+    details = el<HTMLDetailsElement>("manual-location");
+  btn.onclick = async () => {
+    btn.disabled = true;
+    msg.textContent = "Finding your location…";
+    try {
+      await locationState.acquire();
+      if (btn.isConnected) panel.close();
+    } catch (e) {
+      msg.textContent = (e as Error).message;
+      details.open = true;
+    } finally {
+      btn.disabled = false;
+    }
+  };
   const form = content.querySelector("form")!;
-  for (const [k, v] of Object.entries({ ...observer, offset: correction }))
-    (form.elements.namedItem(k) as HTMLInputElement).value = String(v);
+  if (v)
+    for (const key of ["lat", "lon", "alt"] as const)
+      (form.elements.namedItem(key) as HTMLInputElement).value = String(
+        v[key] ?? "",
+      );
   form.onsubmit = (e) => {
     e.preventDefault();
-    const val = (k: string) => Number(new FormData(form).get(k));
-    observer = { lat: val("lat"), lon: val("lon"), alt: val("alt") };
-    manualLocation = true;
-    locationSource = "Manual location";
-    const offset = val("offset");
-    heading = wrap(heading + offset - correction);
-    correction = offset;
+    const data = new FormData(form);
+    locationState.manual(
+      Number(data.get("lat")),
+      Number(data.get("lon")),
+      data.get("alt") ? Number(data.get("alt")) : null,
+    );
     panel.close();
-    overlayTime = 0;
-    showLocation();
-    el("notice").textContent = "Manual location applied.";
   };
 }
 const mobile = matchMedia("(pointer: coarse) and (hover: none)");
@@ -245,15 +249,24 @@ function manual() {
   el("notice").textContent = "";
 }
 function showLocation() {
-  el("feed").textContent =
-    locationSource +
-    " · " +
-    observer.lat.toFixed(1) +
-    "°, " +
-    observer.lon.toFixed(1) +
-    "°";
+  const v = locationState.current;
+  el("feed").textContent = v
+    ? (v.source === "manual" ? "Manual" : "Location") +
+      " · " +
+      v.lat.toFixed(1) +
+      "°, " +
+      v.lon.toFixed(1) +
+      "°" +
+      (v.source === "device" && Date.now() - v.timestamp > 300000
+        ? " · last known"
+        : "")
+    : "Reference sky";
 }
 showLocation();
+locationState.subscribe(() => {
+  overlayTime = 0;
+  showLocation();
+});
 function calibrate() {
   show("Align your compass", "calibration");
   content.innerHTML =
@@ -283,13 +296,11 @@ function calibrate() {
     el("notice").textContent = "Heading aligned to landmark.";
   };
 }
-el("photo").onclick = () => capture.photoOptions();
-el("locate").onclick = () => void locate();
-el("locate").hidden = mobile.matches;
+el("photo").onclick = () => void getCamera().then((c) => c.photoOptions());
+el("layers").onclick = overlaySettings;
 el("enable").onclick = () => {
   if (!mobile.matches || stop) return;
   el("enable").hidden = true;
-  calibrate();
   stop = enableSensors(
     (a, b, c, accuracyDeg, reference) => {
       heading = wrap(a + correction);
@@ -318,16 +329,6 @@ el("enable").onclick = () => {
           (accuracyDeg === null ? "" : " · ±" + accuracyDeg + "°");
       el("mode").textContent = "Sensor view";
     },
-    (lat, lon, alt, accuracyM, timestamp) => {
-      if (!manualLocation) {
-        observer = { lat, lon, alt: alt ?? 0 };
-        deviceLocation = { lat, lon, alt, accuracyM, source: "device" };
-        locationTime = timestamp;
-        overlayTime = 0;
-        locationSource = "Device location";
-        showLocation();
-      }
-    },
     (s) => {
       el("notice").textContent = s;
       if (panel.open && panelType === "calibration")
@@ -336,9 +337,7 @@ el("enable").onclick = () => {
   );
 };
 mobile.addEventListener("change", () => {
-  el("locate").hidden = mobile.matches;
   manual();
-  if (panel.open && panelType === "options") options();
 });
 function overlaySettings() {
   show("Sky overlays", "overlays");
@@ -376,37 +375,41 @@ function overlaySettings() {
     'Celestial positions include daylight. City labels indicate great-circle directions. Bright stars adapted from <a href="https://github.com/astronexus/HYG-Database">HYG</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>). <a href="/sky-credits.txt">Catalog credits</a>';
   content.append(note);
 }
-function options() {
-  show("View options", "options");
-  content.replaceChildren();
-  function action(label: string, run: () => void) {
-    const button = document.createElement("button");
-    button.className = "row";
-    button.textContent = label;
-    button.onclick = run;
-    content.append(button);
-  }
-  action("Sky overlays", overlaySettings);
-  if (stop) action("Align compass", calibrate);
-  action("Open rear camera", () => {
-    panel.close();
-    void capture.startCamera().catch(() => {
-      el("notice").textContent = "Camera unavailable.";
-    });
-  });
-  action("Private observations", () => void capture.openArchive());
-  action("Account and submissions", () => {
-    panel.close();
-    location.hash = "account";
-  });
-  action("Observer settings", settings);
-  if (stop)
-    action("Use manual view", () => {
-      manual();
-      panel.close();
-    });
+const menu = el("primary"),
+  toggle = el("menu");
+function closeMenu() {
+  menu.hidden = true;
+  toggle.setAttribute("aria-expanded", "false");
 }
-el("menu").onclick = options;
+toggle.onclick = async () => {
+  if (!menu.hidden) {
+    closeMenu();
+    return;
+  }
+  menu.hidden = false;
+  toggle.setAttribute("aria-expanded", "true");
+  const review = menu.querySelector<HTMLAnchorElement>('[href="#moderation"]')!,
+    admin = menu.querySelector<HTMLAnchorElement>('[href="#admin"]')!;
+  review.hidden = admin.hidden = true;
+  try {
+    const { role } = await session();
+    review.hidden = !["admin", "moderator"].includes(role);
+    admin.hidden = role !== "admin";
+  } catch {
+    /* public links remain usable */
+  }
+};
+menu.onclick = closeMenu;
+document.addEventListener("pointerdown", (e) => {
+  if (!menu.contains(e.target as Node) && !toggle.contains(e.target as Node))
+    closeMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !menu.hidden) {
+    closeMenu();
+    toggle.focus();
+  }
+});
 el("close").onclick = () => panel.close();
 let drag: { x: number; y: number } | undefined;
 canvas.onpointerdown = (e) => {
@@ -447,37 +450,79 @@ document.addEventListener("visibilitychange", () => {
 });
 frameId = requestAnimationFrame(frame);
 
-void loadTownCatalog()
-  .then(() => {
-    overlayTime = 0;
-  })
-  .catch(() => {
-    el("notice").textContent = "Town catalog unavailable.";
-  });
-
-setupCommunity(
-  () => {
-    capture.stopCamera();
-    if (stop) manual();
-    if (panel.open) panel.close();
-  },
-  () => void capture.openArchive(),
-  () =>
-    manualLocation || (deviceLocation && Date.now() - locationTime < 60000)
-      ? observer
-      : undefined,
-  () => {
-    if (location.hash !== "#observe") {
-      window.addEventListener("hashchange", () => capture.photoOptions(), {
-        once: true,
-      });
-      location.hash = "observe";
-    } else capture.photoOptions();
-  },
-);
-
+function warmTowns() {
+  if (!locationState.current || !["", "#observe"].includes(location.hash))
+    return;
+  void loadTownCatalog()
+    .then(() => {
+      overlayTime = 0;
+    })
+    .catch(() => {
+      el("notice").textContent = "Town catalog unavailable.";
+    });
+}
+locationState.subscribe(warmTowns);
+warmTowns();
+let communityReady: Promise<void> | undefined;
+function routeCommunity() {
+  if (["", "#observe"].includes(location.hash)) return;
+  communityReady ??= import("./community")
+    .then(({ setupCommunity }) =>
+      setupCommunity(
+        () => {
+          camera?.stopCamera();
+          if (panel.open && panelType !== "location") panel.close();
+        },
+        () => void getCamera().then((c) => c.openArchive()),
+        settings,
+        () => {
+          if (location.hash !== "#observe") location.hash = "observe";
+          setTimeout(() => void getCamera().then((c) => c.photoOptions()), 0);
+        },
+        calibrate,
+        overlaySettings,
+        () => !!stop,
+        () => {
+          if (pendingDraft())
+            void getCamera().then((c) => c.resumeSubmission());
+        },
+      ),
+    )
+    .catch(() => {
+      communityReady = undefined;
+      el("notice").textContent = "Could not load this page. Reload to retry.";
+    });
+}
+window.addEventListener("hashchange", routeCommunity);
+routeCommunity();
+if (!locationState.current) settings();
+let lastRefreshAttempt = 0;
+function refreshLastFix() {
+  const v = locationState.current;
+  showLocation();
+  if (
+    document.hidden ||
+    !v ||
+    v.source !== "device" ||
+    Date.now() - v.timestamp <= 300000 ||
+    Date.now() - lastRefreshAttempt < 300000
+  )
+    return;
+  lastRefreshAttempt = Date.now();
+  void navigator.permissions
+    ?.query({ name: "geolocation" })
+    .then((p) => {
+      if (p.state === "granted" && locationState.current === v)
+        void locationState.acquire().catch(() => {});
+    })
+    .catch(() => {});
+}
+refreshLastFix();
+window.setInterval(refreshLastFix, 300000);
+document.addEventListener("visibilitychange", refreshLastFix);
 window.addEventListener("hashchange", () => {
+  closeMenu();
+  warmTowns();
   cancelAnimationFrame(frameId);
-  if (el("workspace").hidden && !document.hidden)
-    frameId = requestAnimationFrame(frame);
+  if (!document.hidden) frameId = requestAnimationFrame(frame);
 });

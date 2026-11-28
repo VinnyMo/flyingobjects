@@ -383,7 +383,93 @@ label input[type="checkbox"] {
     flex: 1.65;
   }
 }
-#hud {width:max-content;max-width:96%}
-.outside-controls:not([hidden]) ~ #hud {display:none}
-.outside-controls:not([hidden]) {bottom:calc(62px + env(safe-area-inset-bottom))}
-#cal-reading {display:block;color:#e2f0c9;font-variant-numeric:tabular-nums;margin:1rem 0}
+#hud {
+  width: max-content;
+  max-width: 96%;
+}
+.outside-controls:not([hidden]) ~ #hud {
+  display: none;
+}
+.outside-controls:not([hidden]) {
+  bottom: calc(62px + env(safe-area-inset-bottom));
+}
+#cal-reading {
+  display: block;
+  color: #e2f0c9;
+  font-variant-numeric: tabular-nums;
+  margin: 1rem 0;
+}
+
+/* The same header and navigation stay within thumb reach on every route. */
+header,
+.reading header {
+  visibility: visible;
+  z-index: 7;
+  top: max(8px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+}
+#primary {
+  display: grid;
+  inset: max(57px, calc(env(safe-area-inset-top) + 48px)) 12px auto auto;
+  z-index: 8;
+  width: min(280px, calc(100vw - 24px));
+  padding: 6px;
+  background: #102532;
+  border: 1px solid #426061;
+  border-radius: 12px;
+  box-shadow: 0 10px 32px #07182466;
+}
+#primary[hidden],
+#primary a[hidden] {
+  display: none;
+}
+#primary a {
+  display: block;
+  text-align: left;
+  padding: 12px;
+  font-size: 1rem;
+  min-height: 42px;
+}
+#primary a[aria-current] {
+  box-shadow: none;
+  background: #25434a;
+  border-radius: 6px;
+}
+#workspace {
+  inset: 0;
+  padding-top: calc(62px + env(safe-area-inset-top));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.reading header {
+  background: #102330;
+  border-radius: 10px;
+  padding: 4px 8px;
+}
+#hud,
+.outside-controls:not([hidden]) {
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+#notice {
+  bottom: calc(70px + env(safe-area-inset-bottom));
+}
+#feed {
+  font-size: 11px;
+}
+.compass {
+  top: calc(62px + env(safe-area-inset-top));
+}
+.archive-sheet output {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #e4efb9;
+}
+#acquire {
+  width: 100%;
+  margin: 0.5rem 0;
+}
+#manual-location summary,
+.archive-sheet summary {
+  cursor: pointer;
+  padding: 0.45rem 0;
+}

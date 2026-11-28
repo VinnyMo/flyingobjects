@@ -1,28 +1,18 @@
 # Flying Objects public alpha
 
-The 0.9.0-alpha.2 release provides Observe, Aircraft, Unidentified Flying Objects and Research. Anyone can browse approved cases. Capture and private investigation work before sign-in. Observers can create a username and password under Account and submissions. Invitations remain available for administrators and existing observers. Self-service password reset is pending. The production health response identifies the activated release.
+Alpha 3 starts with one location choice. Use the browser fix or enter coordinates manually. The menu opens Observe, Aircraft, Unidentified Flying Objects, Research, Account and Settings. Guests can browse and keep private drafts. Registration is needed for public submission.
 
-## Activate this build on the VPS
+## Activate this release
 
-The checkout owner builds and the administrator activates. Review scripts/deploy.sh. It installs one domain-specific upload rule, checks the system Python JPEG processor and Node SQLite support, reuses the HTTPS certificate and verifies the public build, health and research response. Application-only updates reuse the existing Nginx configuration.
+Run in your own interactive VPS terminal. The first upgrade inventories accounts, verifies a private database backup and asks you to provision the single administrator. Existing HTTPS, FlyItalyADSB credentials, Nginx and systemd remain in use.
 
 ```bash
 cd /home/maestro/flyingobjects
-npm ci && npm run lint && npm test && npm run build
-sudo bash /home/maestro/flyingobjects/scripts/deploy.sh
+sudo bash scripts/deploy.sh
 curl -fsS https://flyingobjects.vincentmossman.com/api/health
 ```
 
-## First administrator and observers
-
-Run each command in your own interactive terminal after deployment. The invitation is printed once, expires in 24 hours and must be delivered privately. Open **Account and submissions** and enter the invitation. Sessions expire after seven days.
-
-```bash
-sudo -u flyingobjects /usr/bin/node /opt/flyingobjects/current/server/alpha-invite.mjs admin
-sudo -u flyingobjects /usr/bin/node /opt/flyingobjects/current/server/alpha-invite.mjs observer
-```
-
-New invitations create independent accounts. For a returning observer who needs access to an earlier submission, independently verify their identity before issuing an invitation for that account. A public case ID alone is insufficient proof of ownership. Append their case UUID after the role when issuing the invitation. This restores access to all of that account's submissions. From **Account and submissions**, an observer can withdraw a server copy or a moderator can open the review queue. Publication becomes eligible at midnight UTC two dates after the observation date. Test submissions belong in a disposable local archive.
+[Account provisioning, recovery and moderator invitations](ACCOUNTS.md) · [Deployment and rollback](DEPLOYMENT.md) · [Archive backups](ALPHA_OPERATIONS.md)
 
 ## Develop locally
 

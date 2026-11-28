@@ -20,7 +20,7 @@
         <div class="brand"><i aria-hidden="true">⌁</i> Flying Objects</div>
         <div class="tools">
           <span id="feed">Compass</span>
-          <button id="menu" aria-label="View options" aria-haspopup="dialog" aria-controls="panel">☰</button>
+          <button id="menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" aria-controls="primary">☰</button>
         </div>
       </header>
       <div class="compass">
@@ -29,12 +29,12 @@
       <div class="reticle" aria-hidden="true"></div>
       <section id="hud">
         <p id="mode">Manual view · Drag to explore</p>
-        <button id="photo">Photograph</button> <button id="locate">Use my location</button>
+        <button id="photo">Photograph</button> <button id="layers">Layers</button>
         <button id="enable" hidden>Enable Sky View</button>
       </section>
       <section id="workspace" aria-label="Observatory archive" hidden></section>
-      <nav id="primary" aria-label="Primary navigation">
-        <a href="#observe">Observe</a><a href="#aircraft">Aircraft</a><a href="#cases">Unidentified Flying Objects</a><a href="#research">Research</a>
+      <nav hidden id="primary" aria-label="Primary navigation">
+        <a href="#observe">Observe</a><a href="#aircraft">Aircraft</a><a href="#cases">Unidentified Flying Objects</a><a href="#research">Research</a><a href="#account">Account</a><a href="#settings">Settings</a><a href="#moderation" hidden>Moderation</a><a href="#admin" hidden>Administration</a>
       </nav>
       <dialog id="panel" aria-labelledby="title">
         <div class="sheet">

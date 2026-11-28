@@ -46,6 +46,8 @@ export function openArchive(directory) {
       kind TEXT NOT NULL,category TEXT NOT NULL,note TEXT NOT NULL,status TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS associations(a TEXT REFERENCES cases,b TEXT REFERENCES cases,state TEXT NOT NULL,
       reason TEXT NOT NULL,PRIMARY KEY(a,b));
+    CREATE TABLE IF NOT EXISTS staff_invites(id TEXT PRIMARY KEY,hash TEXT UNIQUE NOT NULL,expires INTEGER NOT NULL,status TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,at INTEGER NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS throttles(key TEXT PRIMARY KEY,start INTEGER NOT NULL,n INTEGER NOT NULL);
   `);
   return db;
@@ -62,7 +64,7 @@ export function transact(db, fn) {
   }
 }
 export function grant(db, role, now = Date.now(), caseId) {
-  if (!["admin", "observer"].includes(role)) throw Error("Invalid role");
+  if (role !== "observer") throw Error("Invalid role");
   db.prepare("DELETE FROM invites WHERE expires<=?").run(now);
   const code = randomBytes(32).toString("base64url");
   transact(db, () => {
@@ -94,9 +96,18 @@ export function redeem(db, code, now) {
       .prepare("SELECT account FROM returning_invites WHERE hash=?")
       .get(digest(code));
     const invite = db
-      .prepare("DELETE FROM invites WHERE hash=? AND expires>? RETURNING role")
+      .prepare(
+        "DELETE FROM invites WHERE hash=? AND role='observer' AND expires>? RETURNING role",
+      )
       .get(digest(code), now);
-    if (!invite) return null;
+    if (
+      !invite ||
+      (returning &&
+        db
+          .prepare("SELECT role FROM accounts WHERE id=?")
+          .get(returning.account)?.role !== "observer")
+    )
+      return null;
     const account = returning?.account || randomUUID(),
       token = randomBytes(32).toString("base64url");
     if (!returning)

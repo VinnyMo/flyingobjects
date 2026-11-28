@@ -53,6 +53,14 @@ export type Observation = {
   assessment: string;
   state: (typeof observationStates)[number];
   receipt?: string;
+  publicDraft?: {
+    region: string;
+    description: string;
+    characteristics: string;
+    assessment: string;
+    quality: string;
+    shareTime: boolean;
+  };
 };
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
 

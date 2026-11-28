@@ -14,3 +14,7 @@
 Historical aircraft assessment remains manual. Free-plan tracks require an already known identifier. Lookup by observation location and time requires a different plan. The live Aircraft screen provides regional summaries independently of capture. [Provider limitations](DATA_SOURCES.md)
 
 Priorities after activation are physical iPhone validation, establishing backup retention and a private moderator contact channel, and reviewing the first voluntarily submitted historical case end to end.
+
+## Deferred photographic research
+
+Future investigation may evaluate the OpenAI Content Provenance API, local C2PA verification, perceptual duplicate detection, local AI-image classification, enhanced capture provenance and multi-frame evidence capture. Eligibility, cost, licensing, privacy and scientific validity need separate review. Alpha 3 preserves existing photo evidence checks.
