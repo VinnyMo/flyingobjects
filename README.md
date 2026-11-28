@@ -1,10 +1,10 @@
 # Flying Objects
 
-Flying Objects is a mobile-first sky observation tool. Use the phone-controlled horizon or drag the sky to explore constellation boundaries, bright stars, planets, the Sun and Moon. Major city labels along the horizon show direction and distance. Sky overlays work in daylight and are computed on the device.
+Flying Objects is a mobile-first sky observation tool. Use the phone-controlled horizon or drag the sky to explore constellation boundaries, bright stars, planets, the Sun and Moon. Town and city labels within 100 statute miles along the horizon show direction and distance. Sky overlays work in daylight and are computed on the device.
 
 On a phone, tap **Enable Sky View** and check the observer location in the header. Use **☰ → Observer settings** to enter a location or correct true heading. **☰ → Sky overlays** controls each layer and links the catalog credits. On desktop, drag or focus the sky and use the arrow keys.
 
-**☰ → Regional traffic** opens the separate FlyItalyADSB summary. The project roadmap covers private observation capture and retrospective research. The production hostname is flyingobjects.vincentmossman.com.
+**Aircraft** opens the separate FlyItalyADSB regional summary. **Observe → ☰ → Open rear camera** captures a private photograph for local celestial investigation. With an invitation, observers can submit a reviewed copy. **Unidentified Flying Objects** lists moderator-approved cases. **Research** summarizes those cases and their historical associations. The production hostname is flyingobjects.vincentmossman.com.
 
 - [Run the app and test an iPhone](START_HERE.md)
 - [Geometry, rendering and service design](ARCHITECTURE.md)

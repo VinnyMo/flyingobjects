@@ -8,6 +8,7 @@ import {
   defaultLayers,
   drawOverlays,
   loadTownCatalog,
+  regionAt,
   layerNames,
   skySnapshot,
 } from "./overlays";
@@ -86,9 +87,11 @@ function resize() {
   canvas.height = Math.round(h * pixelRatio);
 }
 new ResizeObserver(resize).observe(canvas);
-let previousFrame = "";
+let previousFrame = "",
+  regionTime = 0,
+  regionView = "";
 function frame() {
-  if (document.hidden) return;
+  if (document.hidden || !el("workspace").hidden) return;
   if (!w || !h) resize();
   const now = Date.now();
   if (!snapshot || Math.abs(now - overlayTime) >= 5000) {
@@ -97,6 +100,13 @@ function frame() {
   }
   frameId = requestAnimationFrame(frame);
   const view = [heading, pitch, roll, w, h, pixelRatio, overlayTime].join("/");
+  if (view !== regionView && now - regionTime >= 150) {
+    el("sky-region").textContent = layers.regions
+      ? (regionAt(observer, new Date(now), heading, pitch) ?? "")
+      : "";
+    regionView = view;
+    regionTime = now;
+  }
   if (view === previousFrame) return;
   previousFrame = view;
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
@@ -368,7 +378,14 @@ void loadTownCatalog()
 setupCommunity(
   () => {
     capture.stopCamera();
+    if (stop) manual();
     if (panel.open) panel.close();
   },
   () => void capture.openArchive(),
 );
+
+window.addEventListener("hashchange", () => {
+  cancelAnimationFrame(frameId);
+  if (el("workspace").hidden && !document.hidden)
+    frameId = requestAnimationFrame(frame);
+});

@@ -50,3 +50,7 @@ curl -fsS http://127.0.0.1:4763/api/health
 curl -fsS https://flyingobjects.vincentmossman.com/api/health
 curl -I https://flyingobjects.vincentmossman.com/
 ```
+
+## Public alpha activation
+
+The release preflight checks system Node for SQLite and system Python for Pillow. Only the submission route accepts a 14 MiB JSON envelope, including base64 overhead. Other API requests have an 8 KiB limit. The existing domain-wide rate and connection limits cover uploads. Deployment verifies the public research endpoint in addition to the frontend and backend health. The SQLite database is initialized in the private systemd state directory on first archive access. Rollback restores the previous code and managed Nginx files. Archive backups are separate from deployment backups. [Archive operations](ALPHA_OPERATIONS.md)

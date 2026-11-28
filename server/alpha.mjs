@@ -402,8 +402,8 @@ export function alphaService({
               .all(),
           });
         if (match && write && match[2] === "moderate") {
-          const c = getCase(match[1]),
-            input = await body(req, 4096),
+          const input = await body(req, 4096),
+            c = getCase(match[1]),
             action = choice(input.action, ["approve", "remove", "assess"]);
           if (
             action === "approve" &&
@@ -431,6 +431,14 @@ export function alphaService({
               quality,
               c.id,
             );
+            if (input.demo === true)
+              db.prepare("INSERT OR IGNORE INTO demonstrations VALUES(?)").run(
+                c.id,
+              );
+            if (input.demo === false)
+              db.prepare("DELETE FROM demonstrations WHERE case_id=?").run(
+                c.id,
+              );
             appendHistory(
               db,
               c.id,

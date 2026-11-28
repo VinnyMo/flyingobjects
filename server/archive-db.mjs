@@ -36,6 +36,7 @@ export function openArchive(directory) {
       created INTEGER NOT NULL,day TEXT NOT NULL,block TEXT NOT NULL,region TEXT NOT NULL, constellation TEXT NOT NULL,
       description TEXT NOT NULL,characteristics TEXT NOT NULL,assessment TEXT NOT NULL,quality TEXT NOT NULL,
       classification TEXT NOT NULL,visibility TEXT NOT NULL,photo BLOB,UNIQUE(owner,nonce));
+    CREATE TABLE IF NOT EXISTS demonstrations(case_id TEXT PRIMARY KEY REFERENCES cases(id));
     CREATE INDEX IF NOT EXISTS case_search ON cases(visibility,day,region);
     CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,case_id TEXT REFERENCES cases,day TEXT NOT NULL,kind TEXT NOT NULL,note TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS feedback(id TEXT PRIMARY KEY,case_id TEXT REFERENCES cases,author TEXT REFERENCES accounts,

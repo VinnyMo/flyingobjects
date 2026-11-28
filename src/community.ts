@@ -22,6 +22,7 @@ const explanations = [
   "Insufficient evidence",
 ];
 interface Case {
+  demo: number;
   id: string;
   day: string;
   timeBlock: string;
@@ -101,7 +102,15 @@ function listing(parent: HTMLElement, rows: Case[]) {
     const article = node("article");
     article.append(
       caseLink(c),
-      node("p", c.region + " · " + c.classification + " · " + c.visibility),
+      node(
+        "p",
+        (c.demo ? "Demonstration · " : "") +
+          c.region +
+          " · " +
+          c.classification +
+          " · " +
+          c.visibility,
+      ),
       node("p", c.description),
     );
     parent.append(article);
@@ -244,6 +253,13 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
           ),
           node("p", "Case " + id + " · " + c.visibility),
         );
+        if (c.demo)
+          sheet.append(
+            node(
+              "p",
+              "Synthetic demonstration · excluded from research statistics",
+            ),
+          );
         if (c.visibility !== "withdrawn") {
           const img = node("img");
           img.src = "/api/alpha/cases/" + id + "/image";
@@ -318,6 +334,9 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
           const classification = select(states, c.classification),
             quality = select(qualities, c.quality),
             summary = node("textarea");
+          const demo = node("input");
+          demo.type = "checkbox";
+          demo.checked = !!c.demo;
           summary.value = c.assessment;
           summary.maxLength = 500;
           sheet.append(
@@ -326,6 +345,7 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
               "p",
               "Inspect the image and all text for names, landmarks, addresses and precise times or locations before publication.",
             ),
+            field("Synthetic demonstration", demo),
             field("Status", classification),
             field("Evidence quality", quality),
             field("Review assessment", summary),
@@ -335,6 +355,7 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
             action(approve ? "Approve publication" : "Save assessment", () =>
               post("cases/" + id + "/moderate", {
                 action: approve ? "approve" : "assess",
+                demo: demo.checked,
                 classification: classification.value,
                 quality: quality.value,
                 assessment: summary.value,
@@ -445,6 +466,13 @@ export function setupCommunity(leaveSky: () => void, archive: () => void) {
           for (const c of await api<Case[]>("mine")) {
             const row = node("article");
             row.append(caseLink(c), node("p", c.visibility));
+            if (c.demo)
+              sheet.append(
+                node(
+                  "p",
+                  "Synthetic demonstration · excluded from research statistics",
+                ),
+              );
             if (c.visibility !== "withdrawn")
               row.append(
                 action("Withdraw submission", async () => {

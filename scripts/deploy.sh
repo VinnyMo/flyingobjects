@@ -26,6 +26,8 @@ die() { echo "$*" >&2; exit 1; }
 exists() { [[ -e "$1" || -L "$1" ]]; }
 [[ $EUID == 0 ]] || die "Run this reviewed script manually with sudo."
 for tool in nginx certbot openssl curl systemctl flock node python3 ss; do command -v "$tool" >/dev/null; done
+/usr/bin/python3 -I -c 'from PIL import Image' || die "Install the Ubuntu python3-pil package first."
+/usr/bin/node -e 'require("node:sqlite")' || die "The service requires Node.js with node:sqlite."
 exec 9>/run/lock/flyingobjects-deploy.lock
 flock -n 9 || die 'A deployment is already running.'
 [[ -s $repo/dist/index.html && -s $repo/server/server.mjs ]] || die 'Build dist/ before deploying.'
@@ -249,7 +251,14 @@ server {
         limit_req_status 429;
         limit_conn flyingobjects_api_connections 32;
         limit_conn_status 429;
-        client_max_body_size 1k;
+        client_max_body_size 8k;
+        location = /api/alpha/submissions {
+            client_max_body_size 14m;
+            proxy_pass http://127.0.0.1:$port;
+            proxy_http_version 1.1;
+            proxy_request_buffering off;
+            proxy_read_timeout 30s;
+        }
         proxy_pass http://127.0.0.1:$port;
         proxy_set_header Host localhost;
         proxy_set_header X-Forwarded-For "";
@@ -278,6 +287,7 @@ verify_site() {
     sleep 1
   done
   fetch "${options[@]}" "https://$domain/api/health" >"$backup/health-verified"
+  fetch "${options[@]}" "https://$domain/api/alpha/research" | python3 -c 'import json,sys; assert isinstance(json.load(sys.stdin)["total"],int)'
   python3 - "$backup/health" "$backup/health-verified" <<'PYTHON'
 import json, sys
 origin, public = (json.load(open(path)) for path in sys.argv[1:])

@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-alpha.1 — 2026-11-27
+
+- Extended v0.2 with 172,108 towns and cities, a strict 100-statute-mile horizon, miles/kilometers preferences and 219 constellation paths.
+- Added v0.3 camera capture and v0.4 persistent private browser archives, metadata review, original download and saved-time celestial investigation.
+- Added v0.5 consent-based case publication and v0.6 invite-only submissions, moderator decisions, reports, explanations and withdrawal.
+- Added v0.7 historical association review and v0.8 filtered research statistics. Synthetic demonstrations are labeled and excluded from research.
+- Added v0.9 bounded JPEG processing, upload limits, recovery tooling, a private SQLite store, origin-checked sessions, production health checks and a full synthetic browser acceptance workflow.
+
+## Earlier changes
 
 - Fixed stale static files after atomic deployment and rollback on hosts with Nginx open-file caching.
 

@@ -2,7 +2,7 @@
 
 ## Observer and camera
 
-Vite bundles TypeScript, Astronomy Engine and small static catalogs. No astronomy or geocoding API runs at view time. The reference observer (45° N, 9° E) is labeled on screen until a device fix or manual position replaces it. The sky uses the system clock. Observer coordinates and pose stay in browser memory.
+Vite bundles TypeScript, Astronomy Engine and small static catalogs. No astronomy or geocoding API runs at view time. The reference observer (45° N, 9° E) is labeled on screen until a device fix or manual position replaces it. The sky uses the system clock. Observer coordinates and pose stay in browser memory during viewing. Capturing a private observation saves the available measurements in the browser archive.
 
 Device orientation or manual controls set the camera's forward, right and up axes in east-north-up space. A perspective projection and the local horizontal plane produce the moving horizon. The screen angle participates in roll correction. Compass calibration remains device dependent. The user can correct heading against a landmark with a known true bearing.
 
@@ -17,3 +17,11 @@ City labels sit at zero elevation and use the initial great-circle bearing and s
 ## Aircraft service
 
 The separate regional traffic panel delegates fixed region IDs to the FlyItalyADSB adapter. It shares in-flight requests and summary cache entries, reserves upstream attempts against minute and monthly quotas, and backs off on failures. Data freshness remains visible. Polling stops when the panel closes. The API provides regional summaries and health; individual tracks and device pose are never combined. The nearby list and passive map are future independent surfaces. [Data sources](DATA_SOURCES.md)
+
+## Observation and research
+
+The browser saves originals and precise metadata in IndexedDB. Client-side celestial comparison uses the saved UTC time and view direction. A separately approved public copy contains a broad observer region, date, optional six-hour UTC block, reviewed text and a re-encoded JPEG. The backend processes images in a bounded system Python worker and commits the derivative and case row together in SQLite WAL mode. A per-owner submission nonce makes upload retries idempotent.
+
+SQLite holds invitation and session hashes, case derivatives, review history, feedback and reviewed links. All private reads verify ownership or moderator role. Public queries select approved records, and the research dashboard excludes marked demonstrations. Observation origins have no public filesystem route. SQL filter values use bound parameters. The administrator creates invitations locally. A withdrawal immediately removes the live derivative and case from public queries. Backups require their own retention policy.
+
+Historical proposals compare different submitter accounts, equal region, UTC day and optional six-hour block plus a shared constellation or characteristic. Reviewers inspect the reasons and approve or reject associations. Broad regions, uncalibrated cameras, common words and multiple accounts belonging to one person can produce chance agreements. Regional traffic data does not participate in this calculation.

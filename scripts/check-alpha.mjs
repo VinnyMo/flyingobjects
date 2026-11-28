@@ -9,7 +9,7 @@ import { join, extname, resolve, sep } from "node:path";
 import { alphaService } from "../server/alpha.mjs";
 import { grant, openArchive, dayMs } from "../server/archive-db.mjs";
 import { makeServer } from "../server/server.mjs";
-const { chromium } = createRequire(import.meta.url)(
+const { chromium, webkit } = createRequire(import.meta.url)(
   process.env.PLAYWRIGHT_MODULE || "playwright",
 );
 const directory = await mkdtemp(join(tmpdir(), "flyingobjects-browser-"));
@@ -131,6 +131,39 @@ try {
     .getByRole("heading", { name: "1 published observations" })
     .waitFor();
   assert.deepEqual(errors, []);
+  if (process.env.CHECK_WEBKIT === "1") {
+    const safari = await webkit.launch();
+    try {
+      const mobile = await safari.newPage({
+        viewport: { width: 430, height: 932 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      const pageErrors = [];
+      mobile.on("pageerror", (e) => pageErrors.push(e.message));
+      await mobile.addInitScript(() => {
+        navigator.mediaDevices.getUserMedia = async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        };
+      });
+      await mobile.goto(origin);
+      await mobile.getByRole("button", { name: "View options" }).click();
+      await mobile.getByRole("button", { name: "Open rear camera" }).click();
+      await mobile.waitForFunction(
+        () => document.getElementById("notice").textContent.length > 0,
+      );
+      await mobile.getByRole("link", { name: "Research", exact: true }).click();
+      await mobile
+        .getByRole("heading", { name: "1 published observations" })
+        .waitFor();
+      assert.deepEqual(pageErrors, []);
+      console.log(
+        "PASS mobile-width WebKit camera denial and public research navigation",
+      );
+    } finally {
+      await safari.close();
+    }
+  }
   db.close();
   alpha.close();
   console.log(

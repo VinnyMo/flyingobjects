@@ -21,12 +21,12 @@ function publication(changes = {}) {
   };
 }
 
-function harness(t) {
+function harness(t,options={}) {
   const directory = mkdtempSync(join(tmpdir(), "flyingobjects-test-"));
   const db = openArchive(directory);
   let now = Date.parse("2026-04-12T00:00:00Z");
   const service = alphaService({
-    directory, origin, clock: () => now,
+    ...options,directory, origin, clock: () => now,
     processor: async bytes => {
       assert.deepEqual(bytes, original);
       return derivative;
@@ -214,4 +214,31 @@ test("paginated public search combines filters across pages", async t => {
   assert.equal((await request("research?" + query)).payload.total, 21);
   query.set("day", "2026-04-09");
   assert.equal((await request("cases?" + query)).payload.total, 0);
+});
+
+test("demonstrations are labeled and excluded from research; re-invitation restores ownership", async t=>{
+  const {db,request,signIn,submit}=harness(t);
+  const owner=(await signIn("observer")).cookie,admin=(await signIn("admin")).cookie;
+  const id=(await submit(owner)).payload.id;
+  await request("cases/"+id+"/moderate",{cookie:admin,body:{action:"approve",demo:true}});
+  assert.equal((await request("cases/"+id)).payload.demo,1);
+  assert.equal((await request("research")).payload.total,0);
+  await request("session",{cookie:owner,body:{logout:true}});
+  const code=grant(db,"observer",Date.parse("2026-04-12T00:00:00Z"),id);
+  const login=await request("session",{body:{code}});
+  assert.equal((await request("mine",{cookie:login.headers.get("set-cookie").split(";")[0]})).payload[0].id,id);
+});
+
+test("the media ceiling survives multiple accounts and withdrawals release space", async t=>{
+  const {request,signIn,submit}=harness(t,{storageLimit:derivative.length});
+  const owner=(await signIn("observer")).cookie,other=(await signIn("observer")).cookie;
+  const id=(await submit(owner)).payload.id;
+  await submit(other,{}, {status:507});
+  await request("cases/"+id+"/withdraw",{cookie:owner,body:{}});
+  await submit(other);
+});
+test("submissions are rate limited per observer, including unsuccessful attempts",async t=>{
+  const {signIn,submit}=harness(t),cookie=(await signIn("observer")).cookie;
+  for(let i=0;i<10;i++)await submit(cookie,{}, {body:{consent:false},status:400});
+  await submit(cookie,{}, {status:429});
 });

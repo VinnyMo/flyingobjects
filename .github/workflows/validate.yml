@@ -19,3 +19,11 @@ jobs:
       - run: bash test/dns-bootstrap.sh
       - run: python3 test/origin_tls.py
       - run: bash test/nginx-activation.sh
+      - run: sudo apt-get update && sudo apt-get install -y python3-pil
+      - run: /usr/bin/python3 -I test/image_alpha.py
+      - run: /usr/bin/python3 -I test/alpha_backup.py
+      - run: sudo apt-get install -y nginx
+      - run: python3 test/alpha_nginx.py
+      - run: npm install --prefix "$RUNNER_TEMP/fo-browser" --no-audit --no-fund playwright@1.65.0
+      - run: '"$RUNNER_TEMP/fo-browser/node_modules/.bin/playwright" install --with-deps chromium'
+      - run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/fo-browser/node_modules/playwright" node scripts/check-alpha.mjs

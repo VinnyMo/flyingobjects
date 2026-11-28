@@ -6,3 +6,10 @@ dist/
 *.pem
 *.key
 coverage/
+*.sqlite
+*.sqlite-*
+*.db
+uploads/
+private-media/
+.observation-state/
+__pycache__/

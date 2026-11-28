@@ -1,6 +1,6 @@
 import { dayMs } from "./archive-db.mjs";
 export const fields =
-  "id,day,block AS timeBlock,region,constellation,description,characteristics,assessment,quality,classification,visibility";
+  "id,day,block AS timeBlock,region,constellation,description,characteristics,assessment,quality,classification,visibility,EXISTS(SELECT 1 FROM demonstrations WHERE case_id=cases.id) AS demo";
 export function historical(day, now) {
   return Date.parse(day + "T00:00:00Z") + 2 * dayMs <= now;
 }
@@ -9,6 +9,8 @@ function words(text) {
 }
 export function associationReasons(a, b, now) {
   if (
+    a.demo ||
+    b.demo ||
     a.id === b.id ||
     a.owner === b.owner ||
     a.visibility !== "published" ||
@@ -85,7 +87,10 @@ export function filters(params) {
   return { where: parts.join(" AND "), args };
 }
 export function research(db, params) {
-  const { where, args } = filters(params);
+  const selected = filters(params);
+  const real = "id NOT IN (SELECT case_id FROM demonstrations)",
+    where = selected.where + " AND " + real,
+    args = selected.args;
   const groups = (field) =>
     db
       .prepare(
@@ -104,7 +109,7 @@ export function research(db, params) {
   const associations = db
     .prepare(
       `SELECT a,b,reason FROM associations WHERE state='accepted'
-    AND a IN (SELECT id FROM cases WHERE visibility='published') AND b IN (SELECT id FROM cases WHERE visibility='published') AND (a IN (SELECT id FROM cases WHERE ${where}) OR b IN (SELECT id FROM cases WHERE ${where})) LIMIT 100`,
+    AND a IN (SELECT id FROM cases WHERE visibility='published' AND ${real}) AND b IN (SELECT id FROM cases WHERE visibility='published' AND ${real}) AND (a IN (SELECT id FROM cases WHERE ${where}) OR b IN (SELECT id FROM cases WHERE ${where})) LIMIT 100`,
     )
     .all(...args, ...args);
   return {

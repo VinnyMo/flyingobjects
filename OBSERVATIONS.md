@@ -22,3 +22,5 @@ Edit the description, characteristics, investigation state and evidence in priva
 ## Development validation
 
 Run the ordinary test suite for known celestial reference directions and unavailable metadata. To exercise the full browser capture and local storage lifecycle, start a local Vite server with `npm run dev -- --host 127.0.0.1 --port 4789 --strictPort`, then run `node scripts/check-camera.cjs` using a local Playwright installation with Chromium. When Playwright is installed elsewhere set `PLAYWRIGHT_MODULE` to its module path and, if needed, `CHROMIUM_BINARY` to the installed Chromium executable. The test uses a synthetic camera, a new browser profile, and intercepted session and submission endpoints.
+
+Public research statistics count moderator-approved observations. Moderators mark synthetic demonstrations separately. Publishing authorizes display of the reviewed copy. The project's MIT software license does not grant a license to reuse an observer's photographs.

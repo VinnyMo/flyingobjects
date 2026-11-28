@@ -1,19 +1,16 @@
-# Observation and research roadmap
+# Public alpha milestones
 
-## Observing now
+| Milestone | Release candidate scope | Remaining validation or work |
+|---|---|---|
+| v0.2 sky reference | Local ephemeris, 88 constellation boundaries and figures, center region, compass, daylight sky, nearby towns within 100 statute miles, selectable units | Compare north alignment, town directions and lens projection outdoors on iPhone |
+| v0.3 capture | Rear camera on demand, original still or full video frame, UTC and available location/pose/accuracy, private review, discard and edit | Physical Safari acceptance and camera FOV calibration |
+| v0.4 private archive | Local IndexedDB, original download, investigation states, saved-time celestial comparison, manual investigation notes | Cross-device private recovery; automated historical aircraft discovery is unavailable on the free tier |
+| v0.5 public archive | Explicit submission preview and consent, sanitized JPEG, dated regional case files, search, pagination and withdrawal | Voluntary field cases and privacy review by operators |
+| v0.6 community | Invite-only contributor sessions, explanations, evidence notes, reports, moderator decisions and history | Self-service accounts and verified recovery |
+| v0.7 retrospective correlations | Different submitter accounts, compatible historical date and broad UTC block, same region, celestial or characteristic evidence, accepted/rejected links | Field evaluation of false associations and cross-region coverage |
+| v0.8 research | Filtered public counts, monthly frequency, regional and constellation groups, assessments, explanations, qualities, links and recently resolved cases | Evaluate utility after a body of reviewed observations exists |
+| v0.9 hardening | Secure sessions, same-origin writes, bounded image decode, media/disk limits, private DB, recovery rehearsal, browser acceptance fixture, privacy and methodology | Owner production activation, physical Safari QA, restoration drill with the operator and off-host backup schedule |
 
-Validate the six sky layers outdoors on iPhone against known landmarks, Polaris, and the Moon. Record clock accuracy, location uncertainty and compass calibration separately from catalog accuracy. Preserve manual navigation and low bandwidth. Retain the independent FlyItalyADSB service for future passive list/map work.
+Historical aircraft assessment remains manual. Free-plan tracks require an already known identifier. Lookup by observation location and time requires a different plan. The live Aircraft screen provides regional summaries independently of capture. [Provider limitations](DATA_SOURCES.md)
 
-## Private observation capture
-
-Design an explicit capture action and a private record first. Retain the original photograph, cryptographic digest, UTC observation time and uncertainty, observer coordinates and accuracy, phone orientation with its reference frame and available sensor accuracy, calculated celestial region, catalog version, and observer description. Unknown accuracy stays unknown. Request camera permission only when capture starts. Before implementing uploads, define access controls, retention, export and deletion for originals.
-
-## Retrospective assessment
-
-Proposed workflow: seal the observation privately, then review completed past observations after the observing session. Query completed historical days for identified candidate aircraft, recording coverage gaps, timestamps, source, uncertainty, and alternative explanations. Exclude current-day traces and rolling live-feed lookups from this workflow. Free-tier candidate discovery by location and time is a significant limitation. Assess ordinary astronomical sources first using the original observation time. Keep the research interface separate from the live compass. [Historical data findings](DATA_SOURCES.md)
-
-## Voluntary public case files
-
-Publication requires a separate opt-in and a preview of exactly what will be shared. Assign a case ID and include the sanitized photo, observation date/time with privacy-appropriate precision, approximate location, apparent constellation, description, identification assessment, evidence quality, review status and candidate corroborating observations. Keep the original private. Re-encode public derivatives, strip EXIF/GPS and other embedded metadata, review visible landmarks and descriptions, and coarsen times/locations where combinations could identify an observer. Serve public derivatives from separate storage and an allowlisted public schema. Plan moderation, withdrawal, deletion and an assessment revision history before accepting submissions.
-
-Assess corroboration by independent evidence, temporal uncertainty and geographic compatibility. Use statuses such as unreviewed, insufficient evidence, probable identification, identified, and unresolved. Missing tracking coverage or an unresolved assessment does not establish extraordinary behavior.
+Priorities after activation are physical iPhone validation, establishing backup retention and a private moderator contact channel, and reviewing the first voluntarily submitted historical case end to end.

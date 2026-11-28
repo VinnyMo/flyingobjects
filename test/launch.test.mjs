@@ -18,15 +18,24 @@ test("deployed entry point serves health through the current release symlink", a
   probe.listen(0, "127.0.0.1");
   await once(probe, "listening");
   const { port } = probe.address();
-  await new Promise(resolve => probe.close(resolve));
+  await new Promise((resolve) => probe.close(resolve));
 
   const child = spawn(process.execPath, [join(current, "server/server.mjs")], {
-    cwd: current, env: { ...process.env, PORT: String(port) }, stdio: "inherit",
+    cwd: current,
+    env: { ...process.env, PORT: String(port) },
+    stdio: "inherit",
   });
   const exit = once(child, "exit");
-  t.after(async () => { child.kill(); await exit; });
+  t.after(async () => {
+    child.kill();
+    await exit;
+  });
   for (let attempt = 0; attempt < 60; attempt++) {
-    assert.equal(child.exitCode, null, "entry point exited before serving health");
+    assert.equal(
+      child.exitCode,
+      null,
+      "entry point exited before serving health",
+    );
     let response;
     try {
       response = await fetch("http://127.0.0.1:" + port + "/api/health");
@@ -36,7 +45,11 @@ test("deployed entry point serves health through the current release symlink", a
       continue;
     }
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { status: "ok", regionalProvider: "FlyItalyADSB" });
+    assert.deepEqual(await response.json(), {
+      status: "ok",
+      version: "0.9.0-alpha.1",
+      regionalProvider: "FlyItalyADSB",
+    });
     return;
   }
   assert.fail("backend failed to become ready");
