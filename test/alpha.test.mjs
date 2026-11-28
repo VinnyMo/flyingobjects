@@ -82,6 +82,8 @@ test("invitations, session expiration, logout and same-origin controls", async t
     assert.ok(setCookie.includes(flag));
   await request("session", { body: { code }, status: 403 });
   await request("mine", { status: 401 });
+  await request("mine", { cookie: "other-"+cookie, status:401 });
+  await request("mine", { cookie: "ui=dark; "+cookie });
   await request("moderation", { cookie, status: 403 });
   for (const headers of [{ origin: "https://unrelated.example" }, { "x-flying-objects": "" }])
     await request("session", { cookie, headers, body: { logout: true }, status: 403 });

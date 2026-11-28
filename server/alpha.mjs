@@ -165,7 +165,7 @@ export function alphaService({
             req.headers["x-flying-objects"] !== "1")
         )
           throw bad(403, "Same-origin confirmation required.");
-        const token = /\b__Host-fo_session=([A-Za-z0-9_-]{43})(?:;|$)/.exec(
+        const token = /(?:^|;\s*)__Host-fo_session=([A-Za-z0-9_-]{43})(?:;|$)/.exec(
           req.headers.cookie || "",
         )?.[1];
         const account = token
