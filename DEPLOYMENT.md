@@ -26,7 +26,7 @@ sudo bash /home/maestro/flyingobjects/scripts/deploy.sh --dns-bootstrap
 
 Certbot pauses and displays a TXT name and value. In the Cloudflare DNS records for vincentmossman.com, add a TXT record named `_acme-challenge.flyingobjects` with exactly the displayed value. Check publication from another terminal with `dig +short TXT _acme-challenge.flyingobjects.vincentmossman.com @1.1.1.1`. Once the value is visible, continue the Certbot prompt. Remove just that TXT value after issuance. This procedure works with the hostname proxied and Full (strict) enabled.
 
-The script activates the issued certificate, verifies the origin and public site, then asks Certbot to test and save unattended HTTP webroot renewal. A separate renewal dry run verifies the saved configuration. On retry, an existing project-owned certificate is reused and an unfinished switch from manual issuance is resumed. A failed renewal check leaves deployment incomplete.
+The script validates the issued certificate against the system trust store and hostname, signals Nginx to reload, and waits up to 30 seconds for a fresh loopback connection with the correct SNI to return that exact certificate. It then verifies the origin and public site, then asks Certbot to test and save unattended HTTP webroot renewal. A separate renewal dry run verifies the saved configuration. On retry, an existing project-owned certificate is reused and an unfinished switch from manual issuance is resumed. A failed renewal check leaves deployment incomplete.
 
 ## Updates
 

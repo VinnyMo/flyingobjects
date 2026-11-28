@@ -17,3 +17,4 @@ jobs:
       - run: npm run build
       - run: bash -n scripts/deploy.sh
       - run: bash test/dns-bootstrap.sh
+      - run: python3 test/origin_tls.py

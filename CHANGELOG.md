@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wait for Nginx workers to serve the issued certificate after a reload, and report origin and public HTTPS checks separately.
+
 - Added one-time DNS certificate bootstrap for proxied domains with strict origin TLS and automatic webroot renewal after activation.
 
 - Fixed backend startup through the deployed current-release symlink. Added a process-level readiness regression test.

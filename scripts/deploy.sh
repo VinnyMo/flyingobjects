@@ -222,7 +222,8 @@ issue_certificate() {
   fi
 }
 if [[ ! -s $cert/fullchain.pem ]]; then issue_certificate; fi
-openssl x509 -in "$cert/fullchain.pem" -noout -checkhost "$domain" -checkend 86400
+openssl verify -purpose sslserver -verify_hostname "$domain" -untrusted "$cert/chain.pem" "$cert/cert.pem"
+openssl x509 -in "$cert/cert.pem" -noout -checkend 86400
 cat "$backup/http" > "$backup/https"
 cat >> "$backup/https" <<NGINX
 server {
@@ -264,7 +265,41 @@ if origin.get("status") != "ok" or origin != public:
     sys.exit("HTTPS health response does not match the origin.")
 PYTHON
 }
+# systemctl reload signals the master. Old workers can still accept connections
+# until the replacement workers have loaded this virtual host and certificate.
+wait_for_origin_tls() {
+  python3 - "$@" <<'TLS_READY'
+import hashlib
+import socket
+import ssl
+import sys
+import time
+from pathlib import Path
+
+domain, port, leaf, timeout = sys.argv[1:]
+expected = ssl.PEM_cert_to_DER_cert(Path(leaf).read_text())
+context = ssl.create_default_context()
+deadline = time.monotonic() + float(timeout)
+while True:
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=2) as sock:
+            with context.wrap_socket(sock, server_hostname=domain) as tls:
+                served = tls.getpeercert(binary_form=True)
+                if served == expected:
+                    break
+                detail = "different trusted leaf, SHA256 " + hashlib.sha256(served).hexdigest()
+    except OSError as error:
+        detail = str(error)
+    if time.monotonic() >= deadline:
+        sys.exit(f"Origin SNI {domain} on loopback port {port} did not become ready: {detail}")
+    time.sleep(0.25)
+TLS_READY
+}
+echo "Waiting for Nginx to serve the issued certificate on loopback for $domain."
+wait_for_origin_tls "$domain" 443 "$cert/cert.pem" 30
+echo 'Checking the origin frontend and backend health.'
 verify_site --resolve "$domain:443:127.0.0.1"
+echo 'Checking the public HTTPS frontend and backend health.'
 verify_site
 redirect=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{redirect_url}' "http://$domain/")
 [[ $redirect == "https://$domain/" ]] || die 'Public redirect failed.'
