@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { pathToFileURL } from "node:url";
+import { existsSync, realpathSync } from "node:fs";
 
 // Fictional directions and ranges only. The browser places this exhibit around its observer.
 const catalog = [
@@ -78,7 +78,9 @@ export function makeServer({
     res.end(cache);
   });
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+// systemd invokes the entry point through the current release symlink.
+const entry = process.argv[1];
+if (entry && existsSync(entry) && realpathSync(entry) === import.meta.filename)
   makeServer({ refresh: process.env.REFRESH_SECONDS }).listen(
     Number(process.env.PORT || 4763),
     "127.0.0.1",

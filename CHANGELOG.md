@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed backend startup through the deployed current-release symlink. Added a process-level readiness regression test.
+
 ## 0.1.0 — 2026-11-27
 
 - Added a mobile virtual sky, phone orientation and manual navigation.
