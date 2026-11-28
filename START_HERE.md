@@ -4,13 +4,19 @@ Alpha 6 opens with location choices and direct camera access. Use the browser fi
 
 ## Activate this release
 
-See the [camera and iPhone location field guide](CAMERA_LOCATION.md). Run in your own interactive VPS terminal. For an existing alpha 3 installation with its administrator configured, this presentation update uses the routine deployment path. Existing HTTPS, FlyItalyADSB credentials, Nginx and systemd remain in use.
+Use the existing test site at **flyingobjects.vincentmossman.com**. On the already installed VPS, the owner runs this once to delegate app releases:
 
 ```bash
-cd /home/maestro/flyingobjects
-sudo bash scripts/deploy.sh
-curl -fsS https://flyingobjects.vincentmossman.com/api/health
+sudo bash /home/maestro/flyingobjects/scripts/enable-app-publishing.sh
 ```
+
+For each subsequent release, from the project directory as maestro:
+
+```bash
+bash scripts/update.sh
+```
+
+This fetches main, tests, builds, switches the app files, restarts the app service and verifies the public site. See [deployment and recovery](DEPLOYMENT.md#updates) and the [camera and iPhone location guide](CAMERA_LOCATION.md).
 
 [Account provisioning, recovery and moderator invitations](ACCOUNTS.md) · [Deployment and rollback](DEPLOYMENT.md) · [Archive backups](ALPHA_OPERATIONS.md)
 

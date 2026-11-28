@@ -30,6 +30,10 @@ for tool in nginx certbot openssl curl systemctl flock node python3 ss; do comma
 /usr/bin/node -e 'require("node:sqlite")' || die "The service requires Node.js with node:sqlite."
 exec 9>/run/lock/flyingobjects-deploy.lock
 flock -n 9 || die 'A deployment is already running.'
+if [[ -f $base/app-publishing/lock ]]; then
+  exec 8<"$base/app-publishing/lock"
+  flock -n 8 || die 'An application update is already running.'
+fi
 [[ -s $repo/dist/index.html && -s $repo/server/server.mjs ]] || die 'Build dist/ before deploying.'
 [[ -z $(find "$repo/dist" "$repo/server" ! -type f ! -type d -print -quit) ]] || die 'Release inputs must be regular files or directories.'
 systemctl is-active --quiet nginx

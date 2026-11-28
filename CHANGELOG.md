@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The existing test domain can receive routine app updates without interactive sudo after a one-time owner setup. Publishing validates the build and public health and uses Git history for subsequent code reversions.
+
 ## 0.9.0-alpha.6
 
 - Observe has three labeled controls: Layers, Camera and Motion. Camera opens directly with an immediate, cancelable loading view and an import option.

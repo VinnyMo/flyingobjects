@@ -16,6 +16,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: bash -n scripts/deploy.sh
+      - run: bash -n scripts/enable-app-publishing.sh && bash test/app-publishing.sh
       - run: bash test/dns-bootstrap.sh
       - run: python3 test/origin_tls.py
       - run: bash test/nginx-activation.sh

@@ -30,15 +30,28 @@ The script validates the issued certificate against the system trust store and h
 
 ## Updates
 
+Routine changes go directly to the existing HTTPS domain. The operator runs the following **once** on the managed VPS, after reviewing the script.
+
+```bash
+sudo bash /home/maestro/flyingobjects/scripts/enable-app-publishing.sh
+```
+
+Setup connects the existing release pointer to a directory writable by maestro. A polkit rule permits that account to restart exactly `flyingobjects.service`. Systemd continues to run the backend as the dedicated unprivileged service account. Application publishing carries the ability to change code that uses the application's private data and API key. Host configuration, certificate files and the protected environment file stay under their existing ownership.
+
+After pushing a change to main, run as maestro:
+
 ```bash
 cd /home/maestro/flyingobjects
-./scripts/update.sh
-sudo bash /home/maestro/flyingobjects/scripts/deploy.sh
+bash scripts/update.sh
 ```
+
+The updater fast-forwards a clean checkout, runs lint, tests and the build, then atomically activates the application. It checks the public frontend against the local build, compares the origin and public health responses and checks the public research API. A failed check restores the previous files and restarts the service. A successful update discards the previous disposable application build. To undo a published change, revert it in Git, push main and run the updater. Git covers application code. The database, private photographs and credentials live separately; the existing archive backup procedure still applies.
+
+Infrastructure changes use the owner-run `scripts/deploy.sh`. If that script replaces the release pointer, rerun the one-time enable command. Both paths share a lock during activation.
 
 When the enabled virtual host already matches the generated configuration, routine releases skip the Nginx configuration dump, syntax test, reload and dedicated origin TLS probe. The release still checks the loopback backend, public build and public HTTPS health. Static file lookups resolve the current release symlink on each request. Deployment verification requires an exact frontend byte match and reports both hashes on a persistent mismatch. Routine releases reuse the installed certificate and skip the renewal simulation. The active Certbot timer handles scheduled renewal. An interrupted initial renewal test resumes on the next deployment.
 
-The updater fast-forwards a clean main checkout from origin and validates it. Review changes from GitHub before executing the privileged script. The service points to one release through an atomically replaced symlink. Updates keep the current HTTPS virtual host active while checking the ACME path.
+Review infrastructure changes before executing the privileged script. The service points to one release through an atomically replaced symlink. Updates keep the current HTTPS virtual host active while checking the ACME path.
 
 ## Recovery and verification
 

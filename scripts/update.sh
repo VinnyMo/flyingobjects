@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Run as the checkout owner. Activation is a separate, owner-run sudo command.
+# Build and publish as the checkout owner after the one-time host setup.
 set -Eeuo pipefail
 [[ $EUID != 0 ]] || { echo 'Run the build as the checkout owner.' >&2; exit 1; }
 cd -- "$(dirname -- "$0")/.."
+exec 7>"$(git rev-parse --git-path flyingobjects-update.lock)"
+flock -n 7 || { echo "An update is already building." >&2; exit 1; }
 [[ $(git branch --show-current) == main && -z $(git status --porcelain) ]] || {
   echo 'Update requires a clean checkout of main.' >&2; exit 1;
 }
@@ -15,5 +17,8 @@ npm ci
 npm run lint
 npm test
 npm run build
-echo "Review the release and deployment script, then run:"
-printf 'sudo bash %q\n' "$(pwd -P)/scripts/deploy.sh"
+if [[ -r /opt/flyingobjects/app-publishing/lock ]]; then
+  exec bash scripts/publish-app.sh
+fi
+echo "Build complete. To enable routine publishing on this host, run once:"
+printf 'sudo bash %q\n' "$(pwd -P)/scripts/enable-app-publishing.sh"
