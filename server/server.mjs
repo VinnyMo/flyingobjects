@@ -1,3 +1,4 @@
+import { regionalProvider } from "./regional.mjs";
 import { createServer } from "node:http";
 import { existsSync, realpathSync } from "node:fs";
 
@@ -43,12 +44,13 @@ export function simulatedSnapshot(now, interval) {
 export function makeServer({
   refresh = 10,
   provider = simulatedSnapshot,
+  regional = regionalProvider({key:process.env.FLYITALYADSB_API_KEY, stateDir:process.env.STATE_DIRECTORY, interval:refresh}),
   clock = Date.now,
 } = {}) {
   const interval = Math.min(300, Math.max(2, Number(refresh) || 10)) * 1000;
   let cache,
     expires = 0, failures = 0;
-  return createServer((req, res) => {
+  return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "application/json");
     if (req.method !== "GET") {
@@ -57,6 +59,11 @@ export function makeServer({
     }
     if (req.url === "/api/health")
       return res.end('{"status":"ok","source":"simulated"}');
+    if (req.url.startsWith("/api/regions/")) {
+      const report = await regional.region(req.url.slice("/api/regions/".length));
+      if(report.status === "unknown-region") res.statusCode=404;
+      return res.end(JSON.stringify(report));
+    }
     if (req.url !== "/api/sky") {
       res.writeHead(404);
       return res.end("{}");
