@@ -1,0 +1,671 @@
+import "./capture.css";
+import regions from "../server/regions.json" with { type: "json" };
+import {
+  celestialRegion,
+  createDraft,
+  deleteDraft,
+  getPhoto,
+  investigateSky,
+  listNotes,
+  MAX_PHOTO_BYTES,
+  observationStates,
+  updateNote,
+} from "./local-archive";
+import type { CaptureSky, Observation } from "./local-archive";
+export type { CaptureSky } from "./local-archive";
+
+type Integration = {
+  canvas: HTMLCanvasElement;
+  panel: HTMLDialogElement;
+  content: HTMLElement;
+  showPanel: (title: string) => void;
+  skyAtCapture: () => CaptureSky;
+  onCameraChange: (active: boolean) => void;
+  notify: (message: string) => void;
+};
+type StillCamera = Window & {
+  ImageCapture?: new (track: MediaStreamTrack) => {
+    takePhoto(): Promise<Blob>;
+  };
+};
+function tag<K extends keyof HTMLElementTagNameMap>(name: K, text = "") {
+  const node = document.createElement(name);
+  node.textContent = text;
+  return node;
+}
+function details(title: string, pairs: Record<string, string>) {
+  const group = tag("details"),
+    list = tag("dl");
+  group.append(tag("summary", title), list);
+  for (const [k, v] of Object.entries(pairs))
+    list.append(tag("dt", k), tag("dd", v));
+  return group;
+}
+function button(
+  text: string,
+  action: () => void | Promise<void>,
+  error: (e: unknown) => void,
+) {
+  const b = tag("button", text);
+  b.type = "button";
+  b.onclick = async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      await action();
+    } catch (e) {
+      error(e);
+    } finally {
+      b.disabled = false;
+    }
+  };
+  return b;
+}
+function field(label: string, node: HTMLElement) {
+  const wrapper = tag("label", label);
+  wrapper.append(node);
+  return wrapper;
+}
+function select(values: readonly string[], value: string) {
+  const el = tag("select");
+  for (const v of values) {
+    const opt = tag("option", v || "Choose a region");
+    opt.value = v;
+    el.append(opt);
+  }
+  el.value = value;
+  return el;
+}
+function textArea(value: string, max: number) {
+  const el = tag("textarea");
+  el.maxLength = max;
+  el.value = value;
+  el.rows = 3;
+  return el;
+}
+async function jpeg(canvas: HTMLCanvasElement) {
+  return new Promise<Blob>((resolve, reject) =>
+    canvas.toBlob(
+      (blob) =>
+        blob ? resolve(blob) : reject(Error("Image encoding failed.")),
+      "image/jpeg",
+      0.89,
+    ),
+  );
+}
+async function previewImage(photo: Blob) {
+  const url = URL.createObjectURL(photo);
+  try {
+    const img = new Image();
+    await new Promise<void>((ok, no) => {
+      img.onload = () => ok();
+      img.onerror = () =>
+        no(Error("This browser cannot decode that photograph."));
+      img.src = url;
+    });
+    return { img, url };
+  } catch (e) {
+    URL.revokeObjectURL(url);
+    throw e;
+  }
+}
+async function derivative(photo: Blob) {
+  const { img, url } = await previewImage(photo);
+  try {
+    const ratio = Math.min(
+      1,
+      1600 / Math.max(img.naturalWidth, img.naturalHeight),
+    );
+    const canvas = tag("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw Error("Image processing unavailable.");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await jpeg(canvas);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+async function encode(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(Error("Could not read the selected image."));
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
+    reader.readAsDataURL(blob);
+  });
+}
+async function api(path: string, body: unknown, key?: string) {
+  const r = await fetch("/api/alpha/" + path, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Flying-Objects": "1",
+      ...(key ? { "Idempotency-Key": key } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const result = await r.json().catch(() => ({}));
+  if (!r.ok)
+    throw Error(
+      typeof result.error === "string"
+        ? result.error
+        : "Request failed. Please try again.",
+    );
+  return result;
+}
+function publicBlock(utc: string) {
+  return ["00–06", "06–12", "12–18", "18–24"][
+    Math.floor(new Date(utc).getUTCHours() / 6)
+  ];
+}
+function errorMessage(e: unknown) {
+  return e instanceof Error
+    ? e.message
+    : "The operation could not be completed.";
+}
+
+/** Owns the camera stream, private browser archive and explicit moderated-submission UI. */
+export function createObservationCapture(ui: Integration) {
+  const video = tag("video");
+  video.className = "outside-video";
+  video.playsInline = true;
+  video.autoplay = true;
+  video.muted = true;
+  video.setAttribute("aria-label", "Rear camera preview");
+  const controls = tag("div");
+  controls.className = "outside-controls";
+  controls.hidden = true;
+  let stream: MediaStream | null = null,
+    sequence = 0,
+    busy = false,
+    page = 0;
+  let previewUrl: string | null = null;
+  function revoke() {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
+  }
+  const status = tag("p");
+  status.setAttribute("role", "status");
+  const error = (e: unknown) => {
+    status.textContent = errorMessage(e);
+    ui.notify(errorMessage(e));
+  };
+  function begin(title: string) {
+    page++;
+    revoke();
+    status.textContent = "";
+    ui.showPanel(title);
+    ui.content.replaceChildren(status);
+    return page;
+  }
+  ui.panel.addEventListener("close", () => {
+    if (!ui.panel.open) {
+      page++;
+      revoke();
+    }
+  });
+  ui.canvas.before(video);
+  ui.canvas.after(controls);
+  function stopCamera() {
+    sequence++;
+    const live = stream;
+    stream = null;
+    for (const track of live?.getTracks() ?? []) track.stop();
+    video.srcObject = null;
+    controls.hidden = true;
+    video.hidden = true;
+    if (live) ui.onCameraChange(false);
+  }
+  video.hidden = true;
+  window.addEventListener("pagehide", stopCamera);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopCamera();
+  });
+  async function startCamera() {
+    if (stream) return;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      ui.notify("Camera access requires HTTPS and a supported browser.");
+      return;
+    }
+    const ticket = ++sequence;
+    try {
+      const live = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+      });
+      if (ticket !== sequence || document.hidden) {
+        live.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const track = live.getVideoTracks()[0];
+      if (!track || track.getSettings().facingMode === "user") {
+        live.getTracks().forEach((t) => t.stop());
+        throw Error("A rear-facing camera is unavailable.");
+      }
+      stream = live;
+      video.srcObject = live;
+      video.hidden = false;
+      await video.play();
+      if (ticket !== sequence) return;
+      track.addEventListener(
+        "ended",
+        () => {
+          if (stream === live) {
+            stopCamera();
+            ui.notify("Camera disconnected.");
+          }
+        },
+        { once: true },
+      );
+      ui.panel.close();
+      controls.hidden = false;
+      ui.onCameraChange(true);
+      ui.notify("Camera active. Sky alignment is approximate.");
+    } catch (e) {
+      if (ticket !== sequence) return;
+      stopCamera();
+      ui.notify(
+        e instanceof DOMException && e.name === "NotAllowedError"
+          ? "Camera permission denied. The sky view is available."
+          : errorMessage(e),
+      );
+    }
+  }
+  async function capture() {
+    if (busy || !stream) return;
+    busy = true;
+    const ticket = sequence;
+    try {
+      const track = stream.getVideoTracks()[0],
+        utc = new Date().toISOString(),
+        sky = structuredClone(ui.skyAtCapture());
+      const cameraSettings = track.getSettings() as MediaTrackSettings & {
+        fieldOfView?: number;
+      };
+      const Camera = (window as StillCamera).ImageCapture;
+      let original: Blob | undefined;
+      if (Camera) {
+        try {
+          original = await new Camera(track).takePhoto();
+        } catch {
+          /* Some platforms expose ImageCapture without still capture. */
+        }
+      }
+      if (ticket !== sequence) return;
+      let method: Observation["camera"]["method"] = "Camera photograph";
+      if (!original) {
+        method = "Camera frame";
+        if (!video.videoWidth || !video.videoHeight)
+          throw Error("Wait for the camera preview, then try capture again.");
+        const canvas = tag("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw Error("Camera frame capture unavailable.");
+        ctx.drawImage(video, 0, 0);
+        original = await jpeg(canvas);
+      }
+      if (ticket !== sequence) return;
+      if (!original.size || original.size > MAX_PHOTO_BYTES)
+        throw Error(
+          "Photo exceeds 10 MB or is empty. Choose a lower-resolution camera setting.",
+        );
+      const preview = await previewImage(original);
+      const width = preview.img.naturalWidth,
+        height = preview.img.naturalHeight;
+      URL.revokeObjectURL(preview.url);
+      if (ticket !== sequence) return;
+      const fov = cameraSettings.fieldOfView;
+      const note: Observation = {
+        id: crypto.randomUUID(),
+        utc,
+        sky,
+        camera: {
+          method,
+          width,
+          height,
+          fieldOfView: Number.isFinite(fov) ? fov! : null,
+        },
+        constellation: celestialRegion(utc, sky),
+        description: "",
+        characteristics: "",
+        assessment: "",
+        state: "Draft",
+      };
+      await createDraft(note, original);
+      stopCamera();
+      await review(note);
+    } catch (e) {
+      error(e);
+    } finally {
+      busy = false;
+    }
+  }
+  const shutter = button("Capture observation", capture, error);
+  shutter.className = "primary";
+  controls.append(
+    shutter,
+    button(
+      "Close camera",
+      () => {
+        stopCamera();
+        ui.notify("Camera closed.");
+      },
+      error,
+    ),
+  );
+
+  async function openArchive() {
+    stopCamera();
+    const ticket = begin("Private observations");
+    const notes = await listNotes();
+    if (ticket !== page) return;
+    const intro = tag(
+      "p",
+      "Original photographs and precise measurements stay in this browser. Clearing website data removes this archive.",
+    );
+    ui.content.append(intro);
+    if (!notes.length) ui.content.append(tag("p", "No saved observations."));
+    for (const note of notes.sort((a, b) => b.utc.localeCompare(a.utc))) {
+      const b = button(
+        new Date(note.utc).toLocaleString() + " · " + note.state,
+        () => review(note),
+        error,
+      );
+      b.className = "row";
+      ui.content.append(b);
+    }
+  }
+  async function review(note: Observation) {
+    const ticket = begin("Observation review");
+    const blob = await getPhoto(note.id);
+    if (ticket !== page) return;
+    if (!blob) throw Error("The original photograph is unavailable.");
+    const image = tag("img");
+    previewUrl = URL.createObjectURL(blob);
+    image.src = previewUrl;
+    image.alt = "Original observation photograph";
+    image.className = "observation-photo";
+    const download = tag("a", "Download private original");
+    download.href = previewUrl;
+    download.download =
+      "observation-" +
+      note.id +
+      ({ "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }[
+        blob.type
+      ] ?? "");
+    const loc = note.sky.location,
+      pose = note.sky.orientation;
+    const desc = textArea(note.description, 2400),
+      traits = textArea(note.characteristics, 300),
+      assessment = textArea(note.assessment, 500),
+      state = select(observationStates, note.state);
+    async function save() {
+      const next = {
+        ...note,
+        description: desc.value.trim(),
+        characteristics: traits.value.trim(),
+        assessment: assessment.value.trim(),
+        state: state.value as Observation["state"],
+      };
+      await updateNote(next);
+      Object.assign(note, next);
+    }
+    const astro = tag("div");
+    const investigate = button(
+      "Compare celestial objects",
+      () => {
+        const candidates = investigateSky(note.utc, note.sky);
+        astro.replaceChildren();
+        if (!candidates.length) {
+          astro.append(
+            tag(
+              "p",
+              "Location and viewing direction are needed for a sky comparison.",
+            ),
+          );
+          return;
+        }
+        astro.append(
+          tag(
+            "p",
+            "Nearest catalog objects to the recorded view center at capture. Angular separation alone does not identify the subject.",
+          ),
+        );
+        const list = tag("ul");
+        for (const c of candidates)
+          list.append(tag("li", c.name + " · " + c.degrees.toFixed(1) + "°"));
+        astro.append(
+          list,
+          tag(
+            "p",
+            "Historical aircraft review is manual. Record the source, time window and uncertainty in your assessment.",
+          ),
+        );
+      },
+      error,
+    );
+    ui.content.append(
+      image,
+      download,
+      details("Private capture measurements", {
+        "Observation UTC": note.utc,
+        "Capture source":
+          note.camera.method +
+          " · " +
+          note.camera.width +
+          " × " +
+          note.camera.height,
+        "Observer location": loc
+          ? loc.lat.toFixed(5) +
+            "°, " +
+            loc.lon.toFixed(5) +
+            "° (" +
+            loc.source +
+            ")"
+          : "Unavailable",
+        "Location accuracy":
+          loc?.accuracyM != null
+            ? "±" + Math.round(loc.accuracyM) + " m"
+            : "Unavailable",
+        "Observer altitude":
+          loc?.alt != null ? loc.alt.toFixed(0) + " m" : "Unavailable",
+        "View orientation": pose
+          ? [pose.heading, pose.pitch, pose.roll]
+              .map((n) => n.toFixed(1) + "°")
+              .join(" / ") +
+            " (heading / pitch / roll, " +
+            pose.source +
+            ", " +
+            pose.reference +
+            ")"
+          : "Unavailable",
+        "Heading accuracy":
+          pose?.accuracyDeg != null
+            ? "±" + pose.accuracyDeg.toFixed(1) + "°"
+            : "Unavailable",
+        "Camera field of view":
+          note.camera.fieldOfView === null
+            ? "Unavailable"
+            : note.camera.fieldOfView.toFixed(1) + "° (device reported)",
+        "Estimated celestial region": note.constellation ?? "Unavailable",
+      }),
+      field("Private description", desc),
+      field("Object characteristics", traits),
+      field("Investigation state", state),
+      field("Private assessment and evidence", assessment),
+      investigate,
+      astro,
+    );
+    const saveButton = button(
+      "Save privately",
+      async () => {
+        if (state.value === "Draft") state.value = "Saved";
+        await save();
+        status.textContent = "Saved in this browser.";
+      },
+      error,
+    );
+    saveButton.className = "primary";
+    ui.content.append(saveButton);
+    if (note.receipt)
+      ui.content.append(tag("p", "Submitted for review · " + note.receipt));
+    else
+      ui.content.append(
+        button(
+          "Prepare public submission",
+          async () => {
+            await save();
+            await publication(note, blob);
+          },
+          error,
+        ),
+      );
+    ui.content.append(
+      button("Private archive", openArchive, error),
+      button(
+        "Delete private observation",
+        async () => {
+          if (
+            !window.confirm(
+              "Delete this original photograph and private record from this browser?",
+            )
+          )
+            return;
+          await deleteDraft(note.id);
+          await openArchive();
+        },
+        error,
+      ),
+    );
+  }
+  async function publication(note: Observation, original: Blob) {
+    const ticket = begin("Public submission preview");
+    const clean = await derivative(original);
+    if (ticket !== page) return;
+    const img = tag("img");
+    img.className = "observation-photo";
+    img.alt = "Public photograph preview";
+    previewUrl = URL.createObjectURL(clean);
+    img.src = previewUrl;
+    const region = select(["", ...regions], ""),
+      desc = textArea("", 1200),
+      chars = textArea("", 300),
+      assess = textArea("", 500);
+    const quality = select(
+      ["Unassessed", "Low", "Moderate", "High"],
+      "Unassessed",
+    );
+    const consent = tag("input");
+    consent.type = "checkbox";
+    const shareTime = tag("input");
+    shareTime.type = "checkbox";
+    const day = note.utc.slice(0, 10),
+      block = publicBlock(note.utc);
+    const code = tag("input");
+    code.type = "password";
+    code.autocomplete = "off";
+    code.maxLength = 160;
+    const sessionLabel = field("Observer invitation code", code);
+    sessionLabel.hidden = true;
+    const form = tag("form");
+    region.required = true;
+    desc.required = true;
+    consent.required = true;
+    form.append(
+      img,
+      tag(
+        "p",
+        "Only the preview image and the fields below will be sent. Check visible landmarks, faces, signs and your public wording before sharing.",
+      ),
+      details("Public observation details", {
+        "Observation date (UTC)": day,
+        "Estimated constellation": note.constellation ?? "Unavailable",
+      }),
+      field("Approximate observer region", region),
+      field("Public description", desc),
+      field("Public object characteristics (optional)", chars),
+      field("Public identification assessment (optional)", assess),
+      field("Evidence quality", quality),
+      field("Include broad observation time (" + block + " UTC)", shareTime),
+      sessionLabel,
+      field(
+        "I approve this image and these fields for public display after moderator review.",
+        consent,
+      ),
+    );
+    const publish = tag("button", "Submit for moderation");
+    publish.type = "submit";
+    publish.className = "primary";
+    form.append(
+      publish,
+      button("Back to private review", () => review(note), error),
+    );
+    ui.content.append(form);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (publish.disabled || !form.reportValidity()) return;
+      publish.disabled = true;
+      try {
+        if (!desc.value.trim()) throw Error("Enter a public description.");
+        const session = await api(
+          "session",
+          code.value ? { code: code.value } : {},
+        );
+        if (session.role !== "observer" && session.role !== "admin") {
+          sessionLabel.hidden = false;
+          code.required = true;
+          code.focus();
+          throw Error("An observer invitation is required to submit.");
+        }
+        code.value = "";
+        if (!consent.checked) throw Error("Confirm the publication preview.");
+        const result = await api(
+          "submissions",
+          {
+            photo: await encode(clean),
+            consent: true,
+            publication: {
+              day,
+              region: region.value,
+              constellation: note.constellation ?? "Unknown",
+              description: desc.value.trim(),
+              characteristics: chars.value.trim(),
+              assessment: assess.value.trim(),
+              quality: quality.value,
+              timeBlock: shareTime.checked ? block : "",
+            },
+          },
+          note.id,
+        );
+        if (typeof result.id !== "string" || !result.id)
+          throw Error("Server did not return a submission receipt.");
+        note.receipt = result.id;
+        await updateNote(note);
+        if (ticket === page) {
+          await review(note);
+          status.textContent = "Submitted for moderator review.";
+        }
+      } catch (e) {
+        if (ticket === page) error(e);
+      } finally {
+        publish.disabled = false;
+      }
+    };
+  }
+  return {
+    startCamera,
+    stopCamera,
+    capture,
+    openArchive: () => openArchive().catch(error),
+    isActive: () => stream !== null,
+  };
+}
