@@ -111,13 +111,22 @@ fi
 install -d -m 0700 /etc/flyingobjects
 if ! exists /etc/flyingobjects/backend.env; then install -m 0600 /dev/null /etc/flyingobjects/backend.env; fi
 [[ ! -L /etc/flyingobjects/backend.env && $(stat -c '%a:%u' /etc/flyingobjects/backend.env) == 600:0 ]] || die 'Expected root-owned mode 0600 backend.env.'
-release=$(mktemp -d "$base/releases/release.XXXXXXXX")
-cp -R -- "$repo/dist" "$repo/server" "$release/"
-chown -R root:root "$release"
-find "$release" -type d -exec chmod 0755 {} +
-find "$release" -type f -exec chmod 0644 {} +
-ln -s "$release" "$release.next"
-mv -Tf "$release.next" "$base/current"
+release=$(readlink -f "$base/current" || true)
+release_changed=0
+if [[ -d $release && $release == "$base/releases/"* ]] &&
+   diff -qr "$release/dist" "$repo/dist" >/dev/null &&
+   diff -qr "$release/server" "$repo/server" >/dev/null; then
+  echo 'Current release already matches the build.'
+else
+  release_changed=1
+  release=$(mktemp -d "$base/releases/release.XXXXXXXX")
+  cp -R -- "$repo/dist" "$repo/server" "$release/"
+  chown -R root:root "$release"
+  find "$release" -type d -exec chmod 0755 {} +
+  find "$release" -type f -exec chmod 0644 {} +
+  ln -s "$release" "$release.next"
+  mv -Tf "$release.next" "$base/current"
+fi
 cat >"$backup/new-unit" <<UNIT
 $marker
 [Unit]
@@ -147,10 +156,16 @@ UMask=0077
 [Install]
 WantedBy=multi-user.target
 UNIT
-install -m 0644 "$backup/new-unit" "$unit"
-systemctl daemon-reload
-systemctl enable "$app.service"
-systemctl restart "$app.service"
+unit_changed=0
+if ! cmp -s "$backup/new-unit" "$unit"; then
+  unit_changed=1
+  install -m 0644 "$backup/new-unit" "$unit"
+  systemctl daemon-reload
+fi
+if [[ $was_enabled == 0 ]]; then systemctl enable "$app.service"; fi
+if [[ $unit_changed == 1 || $release_changed == 1 || $was_active == 0 ]]; then
+  systemctl restart "$app.service"
+fi
 fetch() { curl --noproxy '*' --fail --silent --show-error --max-time 12 "$@"; }
 fetch --retry 5 --retry-connrefused "http://127.0.0.1:$port/api/health" >"$backup/health"
 [[ $(ss -H -ltn "sport = :$port" | awk '{print $4}') == "127.0.0.1:$port" ]] || die 'Backend must bind exclusively to IPv4 loopback.'
@@ -167,6 +182,7 @@ server {
 NGINX
 activate() {
   local stage
+  if [[ -L $enabled ]] && cmp -s "$1" "$conf"; then nginx -t; return; fi
   stage=$(mktemp "${conf}.XXXXXXXX")
   install -m 0644 "$1" "$stage"
   mv -T "$stage" "$conf"

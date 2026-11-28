@@ -8,6 +8,9 @@ cd -- "$(dirname -- "$0")/.."
 }
 git fetch origin main
 git merge --ff-only FETCH_HEAD
+[[ $(git rev-parse HEAD) == "$(git rev-parse FETCH_HEAD)" ]] || {
+  echo 'Local HEAD differs from the fetched main branch.' >&2; exit 1;
+}
 npm ci
 npm run lint
 npm test
