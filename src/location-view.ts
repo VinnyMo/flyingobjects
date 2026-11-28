@@ -5,6 +5,7 @@ export function locationView(
   panel: HTMLDialogElement,
   content: HTMLElement,
   initial: boolean,
+  openCamera: () => void,
 ) {
   panel.classList.toggle("welcome", initial);
   const done = () => panel.close();
@@ -17,7 +18,7 @@ export function locationView(
     'Use my location</button><button id="picker" class="quiet">Choose a city instead</button><p id="loc-status" role="status"></p><section id="city-picker" hidden><label>City or state<input type="search" placeholder="Search cities and states" autocomplete="off"></label><div id="city-results" aria-live="polite"></div></section></div>' +
     '<details id="manual-location"><summary>Advanced location settings</summary><form><label>Latitude<input name="lat" type="number" required min="-90" max="90" step="any"></label><label>Longitude<input name="lon" type="number" required min="-180" max="180" step="any"></label><label>Altitude in meters (optional)<input name="alt" type="number" step="any"></label><button>Use this location</button></form></details>' +
     (initial
-      ? '<p class="welcome-foot">No account required to explore.</p>'
+      ? '<button class="quiet" id="quick-camera">Open camera</button><p class="welcome-foot">No account required to explore.</p>'
       : "");
   const $ = <T extends HTMLElement>(s: string) => content.querySelector<T>(s)!;
   const acquire = $<HTMLButtonElement>("#acquire"),
@@ -70,6 +71,42 @@ export function locationView(
       acquire.disabled = false;
     }
   };
+  if (initial) $("#quick-camera").onclick = openCamera;
+  const diagnostics = document.createElement("details");
+  diagnostics.innerHTML = "<summary>Location diagnostics</summary><p></p>";
+  const refresh = async () => {
+    if (!diagnostics.open) return;
+    let permission = "Not reported";
+    try {
+      permission = (await navigator.permissions.query({ name: "geolocation" }))
+        .state;
+    } catch {
+      /* Safari versions vary */
+    }
+    const d = locationState.diagnostics,
+      v = locationState.current;
+    diagnostics.querySelector("p")!.textContent = [
+      locationState.status,
+      "Secure connection " + (isSecureContext ? "yes" : "no"),
+      "Geolocation " + (navigator.geolocation ? "available" : "unavailable"),
+      "Permission " + permission,
+      "Last error " + (d.lastError ?? "none"),
+      "Duration " +
+        (d.duration === null
+          ? "unknown"
+          : Math.round(d.duration / 1000) + " s"),
+      v
+        ? "Source " +
+          v.source +
+          " · fix age " +
+          Math.max(0, Math.round((Date.now() - v.timestamp) / 1000)) +
+          " s · accuracy " +
+          (v.accuracyM === null ? "unknown" : Math.round(v.accuracyM) + " m")
+        : "No stored fix",
+    ].join(" · ");
+  };
+  diagnostics.ontoggle = refresh;
+  $("#manual-location").append(diagnostics);
   const form = content.querySelector("form");
   if (form) {
     const v = locationState.current;

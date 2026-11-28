@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0-alpha.5
+
+- Added direct guest camera access, a clear preview, device-aware zoom, digital pinch zoom and private shutter-composition review.
+- Added optional approximate capture-time annotation comparison with per-layer controls. Older and uncalibrated photos retain ordinary review.
+- Separated approximate and last-known exploration locations from measured photographic locations, added actionable diagnostics and improved foreground refresh. Renamed the stateful orientation control Follow phone.
+- Added isolated camera, zoom, comparison and location reliability browser checks. No account or server archive migration is needed.
+
 ## 0.9.0-alpha.4
 
 - Replaced first-visit modal with a full-screen welcome and local city/state search. The shared header names the observing site, and a keyboard-accessible navigation drawer serves all routes.

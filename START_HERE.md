@@ -1,10 +1,10 @@
 # Flying Objects public alpha
 
-Alpha 4 opens with a location choice. Use the browser fix or choose a city. Advanced location settings accept coordinates and altitude. The menu opens Observe, Aircraft, Unidentified Flying Objects, Research, Account and Settings. Guests can browse and keep private drafts. Registration is needed for public submission.
+Alpha 5 opens with location choices and direct camera access. Use the browser fix or choose a city. Advanced location settings accept coordinates and altitude. The menu opens Observe, Aircraft, Unidentified Flying Objects, Research, Account and Settings. Guests can browse and keep private drafts. Registration is needed for public submission.
 
 ## Activate this release
 
-Run in your own interactive VPS terminal. For an existing alpha 3 installation with its administrator configured, this presentation update uses the routine deployment path. Existing HTTPS, FlyItalyADSB credentials, Nginx and systemd remain in use.
+See the [camera and iPhone location field guide](CAMERA_LOCATION.md). Run in your own interactive VPS terminal. For an existing alpha 3 installation with its administrator configured, this presentation update uses the routine deployment path. Existing HTTPS, FlyItalyADSB credentials, Nginx and systemd remain in use.
 
 ```bash
 cd /home/maestro/flyingobjects

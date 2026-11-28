@@ -12,7 +12,9 @@ import {
 import stars from "./catalog/stars.json" with { type: "json" };
 
 export type CaptureSky = {
+  explorationLocation?: CaptureSky["location"];
   location: {
+    timestamp?: number;
     lat: number;
     lon: number;
     alt: number | null;
@@ -20,6 +22,7 @@ export type CaptureSky = {
     source: "device" | "manual" | "photo metadata";
   } | null;
   orientation: {
+    timestamp?: number;
     heading: number;
     pitch: number;
     roll: number;
@@ -46,12 +49,31 @@ export type Observation = {
     width: number;
     height: number;
     fieldOfView: number | null;
+    composition?: {
+      frameWidth: number;
+      frameHeight: number;
+      viewportWidth: number;
+      viewportHeight: number;
+      screenAngle: number | null;
+      crop: { x: number; y: number; width: number; height: number };
+      separateFrame: boolean;
+      method: "camera" | "digital";
+      factor: number;
+      hardwareZoom: number | null;
+      zoomRange: { min: number; max: number; step?: number } | null;
+      horizontalFov: number | null;
+      effectiveHorizontalFov: number | null;
+      facing: string | null;
+      focus: string | null;
+      exposure: string | null;
+    };
   };
   constellation: string | null;
   description: string;
   characteristics: string;
   assessment: string;
   state: (typeof observationStates)[number];
+  laterContext?: string;
   receipt?: string;
   publicDraft?: {
     region: string;
@@ -179,12 +201,17 @@ async function write(fn: (tx: IDBTransaction) => void) {
     fn(tx);
   });
 }
-export async function createDraft(note: Observation, original: Blob) {
+export async function createDraft(
+  note: Observation,
+  original: Blob,
+  frame?: Blob,
+) {
   if (!original.size || original.size > MAX_PHOTO_BYTES)
     throw Error("The original exceeds the 10 MB limit or is empty.");
   await write((tx) => {
     tx.objectStore("notes").add(note);
     tx.objectStore("photos").add(original, note.id);
+    if (frame) tx.objectStore("photos").add(frame, note.id + "/frame");
   });
 }
 export async function updateNote(note: Observation) {
@@ -207,5 +234,6 @@ export async function deleteDraft(id: string) {
   await write((tx) => {
     tx.objectStore("notes").delete(id);
     tx.objectStore("photos").delete(id);
+    tx.objectStore("photos").delete(id + "/frame");
   });
 }

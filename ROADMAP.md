@@ -2,7 +2,7 @@
 
 | Milestone | Release candidate scope | Remaining validation or work |
 |---|---|---|
-| v0.2 sky reference | Local ephemeris, 88 constellation boundaries and figures, center region, compass, daylight sky, nearby towns within 100 statute miles, selectable units | Compare north alignment, town directions and lens projection outdoors on iPhone |
+| v0.2 sky reference | Local ephemeris, 88 constellation boundaries and figures, center region, compass, daylight sky, nearby towns within 100 miles, selectable units | Compare north alignment, town directions and lens projection outdoors on iPhone |
 | v0.3 capture | Rear camera on demand, imported JPEG/PNG, original still or full video frame, UTC and available location/pose/accuracy, private review, discard and edit | Physical Safari acceptance and camera FOV calibration |
 | v0.4 private archive | Local IndexedDB, original download, investigation states, saved-time celestial comparison, manual investigation notes | Cross-device private recovery; automated historical aircraft discovery is unavailable on the free tier |
 | v0.5 public archive | Explicit submission preview and consent, sanitized JPEG, dated regional case files, search, pagination and withdrawal | Voluntary field cases and privacy review by operators |
@@ -18,3 +18,5 @@ Priorities after activation are physical iPhone validation, establishing backup 
 ## Deferred photographic research
 
 Future investigation may evaluate the OpenAI Content Provenance API, local C2PA verification, perceptual duplicate detection, local AI-image classification, enhanced capture provenance and multi-frame evidence capture. Eligibility, cost, licensing, privacy and scientific validity need separate review. Alpha 3 preserves existing photo evidence checks.
+
+Alpha 5 field acceptance remains open for iPhone positioning, camera-reported zoom limits and optical alignment. See [camera field tests](CAMERA_LOCATION.md).

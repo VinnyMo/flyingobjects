@@ -55,6 +55,12 @@ type SensorClass = {
 };
 
 let permissionGranted = false;
+// Passive metadata collection may reuse a grant, but must never open a motion prompt.
+export function canReadPosePassively() {
+  const sensor = (window as Window & { DeviceOrientationEvent?: SensorClass })
+    .DeviceOrientationEvent;
+  return !!sensor && (permissionGranted || !sensor.requestPermission);
+}
 export function enableSensors(
   onPose: (
     heading: number,
@@ -62,6 +68,7 @@ export function enableSensors(
     roll: number,
     accuracy: number | null,
     reference: string,
+    observedAt: number,
   ) => void,
   onStatus: (message: string) => void,
 ): () => void {
@@ -76,7 +83,8 @@ export function enableSensors(
   let poseTimer: number | undefined;
   let lastReading: SafariReading | undefined,
     magneticOffset: number | undefined;
-  let absoluteAt = -Infinity;
+  let absoluteAt = -Infinity,
+    observedAt = 0;
 
   function announce() {
     const message = poseMessage;
@@ -130,6 +138,7 @@ export function enableSensors(
         ? event.webkitCompassAccuracy
         : null,
       poseMessage,
+      observedAt,
     );
     announce();
   }
@@ -141,6 +150,7 @@ export function enableSensors(
       absoluteAt = performance.now();
     else if (performance.now() - absoluteAt < 1500) return;
     lastReading = event;
+    observedAt = Date.now();
     window.clearTimeout(poseTimer);
     render();
   }

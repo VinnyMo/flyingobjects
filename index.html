@@ -22,7 +22,7 @@
           <img src="/orbit.svg" alt="" />
           <div>
             <strong>Flying Objects</strong
-            ><span id="feed">Observer location</span>
+            ><button id="feed">Observer location</button>
           </div>
         </div>
         <button
@@ -41,20 +41,26 @@
       <section id="hud" aria-label="Observation controls">
         <span id="mode" hidden></span>
         <div class="segments">
-          <button id="virtual" aria-pressed="true">Virtual</button
+          <button id="virtual" aria-pressed="true">Virtual sky</button
           ><button id="camera" aria-pressed="false">Camera</button>
         </div>
         <div class="deck">
           <button id="layers" data-icon="layers">Layers</button
           ><button id="photo" class="shutter" aria-label="Photograph"></button
-          ><button id="align" data-icon="compass">Align</button
+          ><button
+            id="align"
+            data-icon="compass"
+            aria-label="Calibrate compass"
+          >
+            Calibrate</button
           ><button
             id="enable"
-            data-icon="compass"
-            aria-label="Enable Sky View"
+            data-icon="smartphone"
+            aria-pressed="false"
+            aria-label="Follow phone"
             hidden
           >
-            Sky View
+            <span id="follow-label">Follow phone</span>
           </button>
         </div>
       </section>

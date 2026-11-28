@@ -597,13 +597,11 @@ export function setupCommunity(
           action("Sky overlays and units", layers),
         );
         sheet.append(node("h2", "Compass and sensors"));
-        if (sensorsActive()) sheet.append(action("Align compass", calibrate));
+        if (sensorsActive())
+          sheet.append(action("Calibrate compass", calibrate));
         else
           sheet.append(
-            node(
-              "p",
-              "Enable Sky View in Observe to adjust compass alignment.",
-            ),
+            node("p", "Follow phone in Observe to adjust compass alignment."),
           );
         sheet.append(
           node("h2", "Privacy and information"),

@@ -165,7 +165,7 @@ try {
   await page.getByText("Live", { exact: true }).waitFor();
   assert.equal(await page.locator("#workspace select").count(), 0);
   await nav(page, "Observe");
-  await page.getByRole("button", { name: "Enable Sky View" }).click();
+  await page.getByRole("button", { name: "Follow phone" }).click();
   assert.equal(await page.locator("#panel").evaluate((d) => d.open), false);
   await page.evaluate(() =>
     window.dispatchEvent(

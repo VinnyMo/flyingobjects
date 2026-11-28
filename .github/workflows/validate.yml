@@ -28,3 +28,13 @@ jobs:
       - run: '"$RUNNER_TEMP/fo-browser/node_modules/.bin/playwright" install --with-deps chromium'
       - run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/fo-browser/node_modules/playwright" node scripts/check-alpha.mjs
       - run: /usr/bin/python3 -I test/admin_migration.py
+      - name: Validate location and camera capabilities in disposable browsers
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/fo-browser/node_modules/playwright
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4789 --strictPort &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          curl --fail --retry 8 --retry-connrefused http://127.0.0.1:4789/ -o /dev/null
+          node scripts/check-location.cjs http://127.0.0.1:4789
+          node scripts/camera-review.cjs http://127.0.0.1:4789 check

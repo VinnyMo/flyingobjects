@@ -3,11 +3,11 @@ import { navigation } from "./navigation";
 import { locationView } from "./location-view";
 import { nearbyName } from "./places";
 import { icon } from "./icons";
-import { locationState } from "./location";
+import { locationState, evidenceFix } from "./location";
 import type { CaptureSky } from "./capture";
 import { pendingDraft } from "./session";
 import "./style.css";
-import { enableSensors } from "./sensors";
+import { enableSensors, canReadPosePassively } from "./sensors";
 import { basis, project, rad, wrap } from "./sky";
 import type { Place } from "./sky";
 import {
@@ -56,6 +56,8 @@ let w = 0,
   pixelRatio = 0;
 let outside = false,
   sensorTime = 0;
+let cameraPose: CaptureSky["orientation"] = null,
+  stopCameraPose: (() => void) | undefined;
 let devicePose: CaptureSky["orientation"] = null;
 const captureUI: Parameters<
   typeof import("./capture").createObservationCapture
@@ -69,6 +71,29 @@ const captureUI: Parameters<
   },
   onCameraChange: (active) => {
     outside = active;
+    stopCameraPose?.();
+    stopCameraPose = undefined;
+    cameraPose = null;
+    if (active && !stop && canReadPosePassively())
+      stopCameraPose = enableSensors(
+        (a, b, c, accuracyDeg, reference, observedAt) => {
+          cameraPose = {
+            heading: wrap(a + correction),
+            pitch: b,
+            roll: c,
+            accuracyDeg,
+            reference: correction
+              ? reference + " · User heading correction"
+              : reference,
+            source: "device",
+            timestamp: observedAt,
+          };
+        },
+        () => {},
+      );
+    document.querySelector("main")!.classList.toggle("photographing", active);
+    cancelAnimationFrame(frameId);
+    if (!active) frameId = requestAnimationFrame(frame);
     el("virtual").setAttribute("aria-pressed", String(!active));
     el("camera").setAttribute("aria-pressed", String(active));
     el("photo").setAttribute(
@@ -78,24 +103,16 @@ const captureUI: Parameters<
     previousFrame = "";
   },
   skyAtCapture: () => ({
-    location:
-      locationState.current &&
-      (locationState.current.source === "manual" ||
-        Date.now() - locationState.current.timestamp < 300000)
-        ? locationState.current
-        : null,
-    orientation: devicePose
-      ? Date.now() - sensorTime < 10000
-        ? devicePose
-        : null
-      : {
-          heading,
-          pitch,
-          roll,
-          source: "manual",
-          accuracyDeg: null,
-          reference: "Manual view bearing",
-        },
+    location: evidenceFix(locationState.current),
+    explorationLocation: evidenceFix(locationState.current)
+      ? null
+      : locationState.current,
+    orientation:
+      devicePose && Date.now() - sensorTime < 3000
+        ? { ...devicePose, timestamp: sensorTime }
+        : cameraPose && Date.now() - (cameraPose.timestamp ?? 0) < 3000
+          ? cameraPose
+          : null,
   }),
 };
 let camera:
@@ -123,7 +140,7 @@ let previousFrame = "",
   regionTime = 0,
   regionView = "";
 function frame() {
-  if (document.hidden || !el("workspace").hidden) return;
+  if (outside || document.hidden || !el("workspace").hidden) return;
   if (!w || !h) resize();
   const now = Date.now();
   if (!snapshot || Math.abs(now - overlayTime) >= 5000) {
@@ -213,7 +230,12 @@ function show(title: string, type: string) {
 }
 function settings(initial = false) {
   show(initial ? "Welcome" : "Observer location", "location");
-  locationView(panel, content, initial);
+  locationView(panel, content, initial, () => {
+    if (location.hash && location.hash !== "#observe")
+      location.hash = "observe";
+    panel.close();
+    void getCamera().then((c) => c.startCamera());
+  });
 }
 panel.addEventListener("cancel", (e) => {
   if (panel.classList.contains("welcome") && !locationState.current)
@@ -236,7 +258,9 @@ function manual() {
   stop?.();
   stop = undefined;
   devicePose = null;
-  roll = 0;
+  el("enable").setAttribute("aria-pressed", "false");
+  el("enable").setAttribute("aria-label", "Follow phone");
+  el("follow-label").textContent = "Follow phone";
   el("mode").textContent = "Manual view · Drag to explore";
   el("enable").hidden = !mobile.matches;
   el("align").hidden = mobile.matches;
@@ -246,7 +270,7 @@ function showLocation() {
   const v = locationState.current;
   const feed = el("feed");
   if (!v) {
-    feed.textContent = "Location unset";
+    feed.textContent = locationState.status + " · Set location";
     return;
   }
   void nearbyName(v)
@@ -254,21 +278,22 @@ function showLocation() {
       if (v === locationState.current)
         feed.textContent =
           name +
-          (v.source === "device" && Date.now() - v.timestamp > 300000
-            ? " · last known"
-            : "");
+          (locationState.status === "Location available"
+            ? ""
+            : " · " + locationState.status);
     })
     .catch(() => {
       if (v === locationState.current) feed.textContent = "Observing site";
     });
 }
+el("feed").onclick = () => settings();
 showLocation();
 locationState.subscribe(() => {
   overlayTime = 0;
   showLocation();
 });
 function calibrate() {
-  show("Align your compass", "calibration");
+  show("Calibrate compass", "calibration");
   content.innerHTML =
     '<p>Hold the phone flat and slowly turn until a heading appears. Then raise it and point straight toward a landmark with a known true bearing.</p><output id="cal-reading"></output><label>Landmark true bearing (degrees)<input id="cal-bearing" type="number" min="0" max="359.9" step="any" placeholder="0 for true north"></label><button id="cal-apply">Align to landmark</button> <button id="cal-skip">Continue without adjustment</button><p id="cal-status" role="status"></p>';
   el("cal-skip").onclick = () => panel.close();
@@ -307,11 +332,11 @@ el("align").onclick = () => {
   }
   show("Compass alignment", "compass-help");
   content.innerHTML = mobile.matches
-    ? "<p>Enable Sky View to align the compass to a landmark.</p>"
+    ? "<p>Follow phone to align the compass to a landmark.</p>"
     : "<p>Drag the sky or use the arrow keys to set your viewing direction.</p>";
   if (mobile.matches) {
     const b = document.createElement("button");
-    b.textContent = "Enable Sky View";
+    b.textContent = "Follow phone";
     b.onclick = () => {
       panel.close();
       el("enable").click();
@@ -321,16 +346,28 @@ el("align").onclick = () => {
 };
 
 el("layers").onclick = overlaySettings;
+let followHintShown = false;
+try {
+  followHintShown = !!localStorage.getItem("follow-hint");
+} catch {
+  /* optional */
+}
 el("enable").onclick = () => {
-  if (!mobile.matches || stop) return;
-  el("enable").hidden = true;
-  el("align").hidden = false;
+  if (stop) {
+    manual();
+    return;
+  }
+  if (!mobile.matches) return;
+  el("enable").setAttribute("aria-pressed", "true");
+  el("enable").setAttribute("aria-label", "Following phone");
+  el("follow-label").textContent = "Following phone";
+  let failed = false;
   stop = enableSensors(
-    (a, b, c, accuracyDeg, reference) => {
+    (a, b, c, accuracyDeg, reference, observedAt) => {
       heading = wrap(a + correction);
       pitch = b;
       roll = c;
-      sensorTime = Date.now();
+      sensorTime = observedAt;
       devicePose = {
         heading,
         pitch,
@@ -351,15 +388,33 @@ el("enable").onclick = () => {
           "° · " +
           reference +
           (accuracyDeg === null ? "" : " · ±" + accuracyDeg + "°");
-      el("mode").textContent = "Sensor view";
+      el("mode").textContent = "Following phone";
     },
     (s) => {
-      if (el("workspace").hidden)
+      if (/denied|unavailable|no orientation readings/i.test(s)) {
+        failed = true;
+        queueMicrotask(() => {
+          if (failed) {
+            manual();
+            el("notice").textContent = s;
+          }
+        });
+      }
+      if (!outside && el("workspace").hidden)
         el("notice").textContent = s.startsWith("Earth-referenced") ? "" : s;
       if (panel.open && panelType === "calibration")
         el("cal-status").textContent = s;
     },
   );
+  if (!followHintShown) {
+    followHintShown = true;
+    el("notice").textContent = "Move your phone to explore the sky.";
+    try {
+      localStorage.setItem("follow-hint", "1");
+    } catch {
+      /* optional */
+    }
+  }
 };
 mobile.addEventListener("change", () => {
   manual();
@@ -381,7 +436,7 @@ function overlaySettings() {
   }
   const units = document.createElement("select"),
     label = document.createElement("label");
-  units.add(new Option("Statute miles", "mi"));
+  units.add(new Option("Miles", "mi"));
   units.add(new Option("Kilometers", "km"));
   units.value = unit;
   label.append("Town distance units", units);
@@ -519,22 +574,44 @@ function refreshLastFix() {
   showLocation();
   if (
     document.hidden ||
-    !v ||
-    v.source !== "device" ||
-    Date.now() - v.timestamp <= 300000 ||
-    Date.now() - lastRefreshAttempt < 300000
+    !locationState.automatic ||
+    (v !== null && Date.now() - v.timestamp <= 60000) ||
+    Date.now() - lastRefreshAttempt < 60000
   )
     return;
   lastRefreshAttempt = Date.now();
+  const refresh = () => {
+    if (
+      !document.hidden &&
+      locationState.automatic &&
+      locationState.current === v
+    )
+      void locationState
+        .acquire(true)
+        .then(() => {
+          if (
+            panel.open &&
+            panel.classList.contains("welcome") &&
+            locationState.current &&
+            !content.classList.contains("choosing")
+          )
+            panel.close();
+        })
+        .catch(() => {});
+  };
+  if (typeof navigator.permissions?.query !== "function") {
+    refresh();
+    return;
+  }
   void navigator.permissions
-    ?.query({ name: "geolocation" })
+    .query({ name: "geolocation" })
     .then((p) => {
-      if (p.state === "granted" && locationState.current === v)
-        void locationState.acquire().catch(() => {});
+      if (p.state === "granted") refresh();
     })
-    .catch(() => {});
+    .catch(refresh);
 }
 refreshLastFix();
+window.addEventListener("pageshow", refreshLastFix);
 window.setInterval(refreshLastFix, 300000);
 document.addEventListener("visibilitychange", refreshLastFix);
 window.addEventListener("hashchange", () => {

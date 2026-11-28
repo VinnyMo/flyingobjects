@@ -156,7 +156,7 @@ async function run() {
             ),
           );
           await page.waitForFunction(
-            () => document.querySelector("#mode").textContent === "Sensor view",
+            () => document.querySelector("#mode").textContent === "Following phone",
           );
           await snap("12-sensor-view");
         }

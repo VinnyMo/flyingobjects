@@ -1,8 +1,8 @@
 # Flying Objects
 
-Flying Objects is a mobile-first sky observation tool. Use the phone-controlled horizon or drag the sky to explore constellation boundaries, bright stars, planets, the Sun and Moon. Town and city labels within 100 statute miles along the horizon show direction and distance. Sky overlays work in daylight and are computed on the device.
+Flying Objects is a mobile-first sky observation tool. Use the phone-controlled horizon or drag the sky to explore constellation boundaries, bright stars, planets, the Sun and Moon. Town and city labels within 100 miles along the horizon show direction and distance. Sky overlays work in daylight and are computed on the device.
 
-Set your location once when you arrive. Tap **Sky View** on your phone, or drag to explore manually. **Layers** controls the sky overlays. The hamburger menu works on every page. **Settings** contains location, units and optional compass alignment.
+Choose your observing location, or tap **Open camera** to photograph immediately. Tap **Follow phone** on your phone, or drag to explore manually. **Layers** controls the sky overlays. The hamburger menu works on every page. **Settings** contains location, units and optional compass alignment.
 
 **Aircraft** opens the separate FlyItalyADSB regional summary. **Observe → Photograph → Use rear camera** captures a private photograph for local celestial investigation. Observers can also import a JPEG or PNG and submit a reviewed copy with an observer account. **Unidentified Flying Objects** lists moderator-approved cases. **Research** summarizes those cases and their historical associations. The production hostname is flyingobjects.vincentmossman.com.
 
@@ -16,3 +16,5 @@ Set your location once when you arrive. Tap **Sky View** on your phone, or drag 
 Original application code is licensed under the [MIT License](LICENSE). External data retains its own terms.
 
 [Alpha 4 visual review and full-resolution comparison screenshots](design-review/README.md)
+
+[Camera controls, review comparison and iPhone location troubleshooting](CAMERA_LOCATION.md)

@@ -162,6 +162,7 @@ export function drawOverlays(
   w: number,
   h: number,
   unit: DistanceUnit = "mi",
+  hud = true,
 ) {
   const screen = (v: Vec) => project(v, camera, f, w, h);
   const visible = (v: Vec) => {
@@ -201,11 +202,12 @@ export function drawOverlays(
     if (
       x - width / 2 < 1 ||
       x + width / 2 > w - 1 ||
-      y < 108 ||
+      y < (hud ? 108 : 12) ||
       y > h - 12 ||
-      (h < 480 && w > h
-        ? x + width / 2 > w - 236 && y > h - 185
-        : Math.abs(x - w / 2) < 170 + width / 2 && y > h - 142) ||
+      (hud &&
+        (h < 480 && w > h
+          ? x + width / 2 > w - 236 && y > h - 185
+          : Math.abs(x - w / 2) < 170 + width / 2 && y > h - 142)) ||
       labels.some(
         (l) =>
           Math.abs(x - l.x) < (width + l.width) / 2 + 6 &&

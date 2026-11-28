@@ -770,3 +770,34 @@ progress {
 .welcome #manual-location form button {
   width: 100%;
 }
+.app-header #feed {
+  display: block;
+  max-width: min(65vw, 400px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  text-align: left;
+  min-height: 0;
+  background: none;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.brand:has(#feed) {
+  position: relative;
+}
+#feed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.deck #enable {
+  min-width: 76px;
+}
+.deck #enable[aria-pressed="true"] {
+  background: var(--selected);
+}
+main.photographing :is(.app-header, #hud, #sky, .compass, .reticle) {
+  display: none;
+}

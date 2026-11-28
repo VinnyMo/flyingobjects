@@ -1,3 +1,5 @@
+import { cameraZoom, previewCrop, type CameraSettings } from "./camera-zoom";
+import { photoReview, usableDirection } from "./photo-review";
 import { icon } from "./icons";
 import { nearbyName } from "./places";
 import {
@@ -187,12 +189,20 @@ export function createObservationCapture(ui: Integration) {
   const controls = tag("div");
   controls.className = "outside-controls";
   controls.hidden = true;
+  const zoomHost = tag("div");
+  zoomHost.className = "zoom-controls";
+  let zoom: ReturnType<typeof cameraZoom> | undefined;
   let stream: MediaStream | null = null,
     sequence = 0,
     busy = false,
     page = 0;
+  let frameUrl: string | null = null;
   let previewUrl: string | null = null;
   function revoke() {
+    if (frameUrl) {
+      URL.revokeObjectURL(frameUrl);
+      frameUrl = null;
+    }
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
       previewUrl = null;
@@ -222,6 +232,8 @@ export function createObservationCapture(ui: Integration) {
   ui.canvas.after(controls);
   function stopCamera() {
     sequence++;
+    zoom?.stop();
+    zoom = undefined;
     const live = stream;
     stream = null;
     for (const track of live?.getTracks() ?? []) track.stop();
@@ -279,10 +291,12 @@ export function createObservationCapture(ui: Integration) {
         },
         { once: true },
       );
+      zoom = cameraZoom(track, video, zoomHost);
       ui.panel.close();
       controls.hidden = false;
       ui.onCameraChange(true);
-      ui.notify("Camera active. Sky alignment is approximate.");
+      shutter.focus();
+      ui.notify("");
     } catch (e) {
       if (ticket !== sequence) return;
       stopCamera();
@@ -301,8 +315,52 @@ export function createObservationCapture(ui: Integration) {
       const track = stream.getVideoTracks()[0],
         utc = new Date().toISOString(),
         sky = structuredClone(ui.skyAtCapture());
-      const cameraSettings = track.getSettings() as MediaTrackSettings & {
-        fieldOfView?: number;
+      if (!zoom) return;
+      const cameraSettings = track.getSettings() as CameraSettings;
+      const fw = video.videoWidth,
+        fh = video.videoHeight,
+        vw = video.clientWidth,
+        vh = video.clientHeight;
+      if (!fw || !fh || !vw || !vh)
+        throw Error("Camera is starting. Try the shutter again.");
+      const canvas = tag("canvas");
+      canvas.width = fw;
+      canvas.height = fh;
+      const context = canvas.getContext("2d");
+      if (!context) throw Error("Frame capture unavailable.");
+      context.drawImage(video, 0, 0);
+      const crop = previewCrop(fw, fh, vw, vh, zoom.digital);
+      const hfov = cameraSettings.horizontalFieldOfView;
+      const horizontalFov =
+        typeof hfov === "number" && hfov > 0 && hfov < 180 ? hfov : null;
+      const composition = {
+        frameWidth: fw,
+        frameHeight: fh,
+        viewportWidth: vw,
+        viewportHeight: vh,
+        screenAngle: screen.orientation?.angle ?? window.orientation ?? null,
+        crop,
+        separateFrame: false,
+        method: zoom.method,
+        factor:
+          zoom.method === "camera"
+            ? (cameraSettings.zoom ?? zoom.factor)
+            : zoom.factor,
+        zoomRange: zoom.range,
+        hardwareZoom: cameraSettings.zoom ?? null,
+        horizontalFov,
+        effectiveHorizontalFov:
+          horizontalFov === null
+            ? null
+            : (2 *
+                Math.atan(
+                  Math.tan((horizontalFov * Math.PI) / 360) * crop.width,
+                ) *
+                180) /
+              Math.PI,
+        facing: cameraSettings.facingMode ?? null,
+        focus: cameraSettings.focusMode ?? null,
+        exposure: cameraSettings.exposureMode ?? null,
       };
       const Camera = (window as StillCamera).ImageCapture;
       let original: Blob | undefined;
@@ -315,18 +373,12 @@ export function createObservationCapture(ui: Integration) {
       }
       if (ticket !== sequence) return;
       let method: Observation["camera"]["method"] = "Camera photograph";
-      if (!original) {
+      const frame = await jpeg(canvas);
+      if (!original || original.size > MAX_PHOTO_BYTES) {
         method = "Camera frame";
-        if (!video.videoWidth || !video.videoHeight)
-          throw Error("Wait for the camera preview, then try capture again.");
-        const canvas = tag("canvas");
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw Error("Camera frame capture unavailable.");
-        ctx.drawImage(video, 0, 0);
-        original = await jpeg(canvas);
+        original = frame;
       }
+      composition.separateFrame = method === "Camera photograph";
       if (ticket !== sequence) return;
       if (!original.size || original.size > MAX_PHOTO_BYTES)
         throw Error(
@@ -344,17 +396,25 @@ export function createObservationCapture(ui: Integration) {
         sky,
         camera: {
           method,
+          composition,
           width,
           height,
           fieldOfView: Number.isFinite(fov) ? fov! : null,
         },
-        constellation: celestialRegion(utc, sky),
+        constellation: usableDirection(sky.orientation, Date.parse(utc))
+          ? celestialRegion(utc, sky)
+          : null,
         description: "",
         characteristics: "",
         assessment: "",
         state: "Draft",
       };
-      await createDraft(note, original);
+      await createDraft(
+        note,
+        original,
+        composition.separateFrame ? frame : undefined,
+      );
+      if (ticket !== sequence) return;
       stopCamera();
       await review(note);
     } catch (e) {
@@ -364,19 +424,30 @@ export function createObservationCapture(ui: Integration) {
     }
   }
   const shutter = button("Capture observation", capture, error);
-  shutter.className = "primary";
-  controls.append(
-    shutter,
-    button(
-      "Close camera",
-      () => {
-        stopCamera();
-        ui.notify("Camera closed.");
-      },
-      error,
-    ),
+  shutter.className = "shutter";
+  shutter.setAttribute("aria-label", "Capture observation");
+  shutter.textContent = "";
+  const close = button("Close camera", stopCamera, error);
+  close.className = "exit-camera";
+  close.setAttribute("aria-label", "Close camera");
+  close.innerHTML = icon("x");
+  const importer = button(
+    "Import photograph",
+    () => {
+      stopCamera();
+      photoOptions();
+      const d = ui.content.querySelector("details");
+      if (d) d.open = true;
+    },
+    error,
   );
-
+  importer.className = "camera-import";
+  importer.setAttribute("aria-label", "Import photograph");
+  importer.innerHTML = icon("image") + "Import";
+  controls.append(close, zoomHost, shutter, importer);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && stream) stopCamera();
+  });
   async function openArchive() {
     stopCamera();
     const ticket = begin("Private observations");
@@ -416,6 +487,17 @@ export function createObservationCapture(ui: Integration) {
       ({ "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }[
         blob.type
       ] ?? "");
+    if (note.camera.composition?.separateFrame) {
+      const frame = await getPhoto(note.id + "/frame");
+      if (ticket !== page) return;
+      if (frame) {
+        frameUrl = URL.createObjectURL(frame);
+        image.src = frameUrl;
+        image.alt = "Recorded shutter composition";
+      } else throw Error("The saved preview frame is unavailable.");
+    }
+    const comparison = photoReview(note, image);
+    const later = textArea(note.laterContext ?? "", 300);
     const loc = note.sky.location,
       pose = note.sky.orientation;
     const desc = textArea(note.description, 2400),
@@ -425,6 +507,7 @@ export function createObservationCapture(ui: Integration) {
     async function save() {
       const next = {
         ...note,
+        laterContext: later.value.trim(),
         description: desc.value.trim(),
         characteristics: traits.value.trim(),
         assessment: assessment.value.trim(),
@@ -479,15 +562,72 @@ export function createObservationCapture(ui: Integration) {
         .join(" · ");
     };
     describe(loc ? "Observer location recorded" : "Location unavailable");
-    if (loc)
-      void nearbyName(loc)
-        .then(describe)
+    const area = loc ?? note.sky.explorationLocation;
+    if (area)
+      void nearbyName(area)
+        .then((name) =>
+          describe(
+            loc
+              ? name
+              : (area.source === "manual"
+                  ? "Chosen area · "
+                  : "Last reported area · ") + name,
+          ),
+        )
         .catch(() => {});
     ui.content.append(
-      image,
+      comparison,
       meta,
-      details("Private capture measurements", {
+      details("Advanced details", {
+        ...(note.camera.composition
+          ? {
+              Zoom:
+                note.camera.composition.method +
+                " · " +
+                note.camera.composition.factor +
+                "×",
+              "Preview frame":
+                note.camera.composition.frameWidth +
+                " × " +
+                note.camera.composition.frameHeight,
+              "Displayed crop (fraction of frame)": Object.entries(
+                note.camera.composition.crop,
+              )
+                .map(([k, v]) => k + " " + v.toFixed(3))
+                .join(" · "),
+              "Screen rotation":
+                note.camera.composition.screenAngle === null
+                  ? "Unavailable"
+                  : note.camera.composition.screenAngle + "°",
+              "Effective horizontal field":
+                note.camera.composition.effectiveHorizontalFov === null
+                  ? "Unavailable"
+                  : note.camera.composition.effectiveHorizontalFov.toFixed(1) +
+                    "°",
+              "Focus / exposure": [
+                note.camera.composition.focus ?? "Unavailable",
+                note.camera.composition.exposure ?? "Unavailable",
+              ].join(" / "),
+              "Capture fix time": loc?.timestamp
+                ? new Date(loc.timestamp).toISOString()
+                : "Unavailable",
+            }
+          : {}),
         "Observation UTC": note.utc,
+        ...(note.sky.explorationLocation
+          ? {
+              "Exploration location (context only)":
+                note.sky.explorationLocation.source +
+                " · ±" +
+                (note.sky.explorationLocation.accuracyM ?? "unknown") +
+                " m · " +
+                (note.sky.explorationLocation.timestamp
+                  ? new Date(
+                      note.sky.explorationLocation.timestamp,
+                    ).toISOString()
+                  : "time unavailable"),
+            }
+          : {}),
         "Capture source":
           note.camera.method +
           " · " +
@@ -559,8 +699,20 @@ export function createObservationCapture(ui: Integration) {
       astro,
     ])
       if (child) investigation.append(child);
-    const measurements = ui.content.querySelector("details");
+    const measurements = Array.from(
+      ui.content.querySelectorAll("details"),
+    ).find(
+      (d) => d.querySelector("summary")?.textContent === "Advanced details",
+    );
     measurements?.append(download);
+    if (!loc) {
+      const group = tag("details");
+      group.append(
+        tag("summary", "Add missing location context"),
+        field("Location recalled later (private)", later),
+      );
+      ui.content.append(group);
+    }
     ui.content.append(saveButton);
     if (note.receipt)
       ui.content.append(tag("p", "Submitted for review · " + note.receipt));
