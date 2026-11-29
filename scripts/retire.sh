@@ -77,10 +77,29 @@ if [[ -f $unit ]]; then
   systemctl daemon-reload
 fi
 if systemctl is-active --quiet flyingobjects.service; then die 'Backend still running.'; fi
-if [[ -e $renew ]]; then certbot delete --non-interactive --cert-name "$domain"; fi
 rm -f -- "$rule"
-rm -rf --one-file-system -- "${paths[@]}"
+# Keep the root-owned installation markers until Certbot finishes so retries
+# can repeat the lineage ownership check after the application is gone.
+rm -rf --one-file-system -- "${paths[@]:1}" "$base/current" "$base/releases" "$base/app-publishing"
 if getent passwd flyingobjects >/dev/null; then userdel flyingobjects; fi
 if getent group flyingobjects >/dev/null; then groupdel flyingobjects; fi
+if [[ -e $renew ]]; then
+  for ((attempt=1; attempt<=31; attempt++)); do
+    if result=$(LC_ALL=C certbot delete --non-interactive --cert-name "$domain" 2>&1); then
+      break
+    fi
+    if [[ $result != *'Another instance of Certbot is already running'* ]]; then
+      printf '%s\n' "$result" >&2
+      die 'Application removed. Certificate cleanup needs review.'
+    fi
+    if (( attempt == 31 )); then
+      die 'Application removed. Certbot is still busy. Rerun this script to finish certificate cleanup.'
+    fi
+    if (( attempt == 1 )); then echo 'Application removed. Waiting up to five minutes for Certbot.'; fi
+    sleep 10
+  done
+  [[ ! -e $renew ]] || die 'Certificate renewal configuration still exists.'
+fi
+rm -rf --one-file-system -- "$base"
 nginx -t
 echo 'Flying Objects removed. Nginx is active.'
